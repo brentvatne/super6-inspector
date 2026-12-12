@@ -50,9 +50,9 @@ if(!initial) {
       el.setAttribute('data-initial','setup');
       el.setInnerContent(stage(setup,startPanel()),{html:true});
     }})
-    .on('#source',{element(el){el.setInnerContent('Super 6 · Desktop');}})
-    .on('#title',{element(el){el.setInnerContent('INIT Setup');}})
-    .on('#imports',{element(el){el.removeAttribute('hidden');}})
+    .on('.toolbar',{element(el){el.setAttribute('aria-busy','true');el.setAttribute('inert','');}})
+    .on('#title',{element(el){el.setInnerContent('');}})
+    .on('#routes',{element(el){el.removeAttribute('hidden');}})
     .on('[data-mode="panel"]',{element(el){el.setAttribute('aria-pressed','true');}})
     .transform(template);
 }

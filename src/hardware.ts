@@ -52,8 +52,8 @@ export const chassis = `<g class="chassis" aria-hidden="true">
 
 export function lamp(x:number,y:number,on:boolean|null,r=5.6) {
   return `<g transform="translate(${x} ${y})"><circle r="${r+.9}" cy=".7" fill="#fff" opacity=".45"/>
-    <circle r="${r}" fill="url(#${on?'burn':'lens'})" stroke="${on?'#ad2f1d':'#171b1e'}" stroke-width=".9"/>
-    ${on===null?'<path d="M-3 0H3" stroke="#ebeef1" stroke-width="1.6"/>':on?`<circle r="${r*3.1}" fill="url(#aura)"/><circle r="${r*.35}" fill="#ffbf73"/>`:''}</g>`;
+    <circle r="${r}" fill="url(#lens)" stroke="#171b1e" stroke-width=".9"/>
+    ${on===null?'<path d="M-3 0H3" stroke="#ebeef1" stroke-width="1.6"/>':on?`<g class="lit"><circle r="${r}" fill="url(#burn)" stroke="#ad2f1d" stroke-width=".9"/><circle r="${r*3.1}" fill="url(#aura)"/><circle r="${r*.35}" fill="#ffbf73"/></g>`:''}</g>`;
 }
 
 export function knob(angle:number|null, dark=false, encoder=false) {
@@ -65,7 +65,7 @@ export function knob(angle:number|null, dark=false, encoder=false) {
   <path d="M-21 -11Q-7 -35 17 -17" fill="none" stroke="#fff" stroke-opacity=".52" stroke-width="1.4"/>
   ${angle===null ? (encoder?'':unknown()) : `<path d="M0 -25V-11" ${moving('knob',angle)} stroke="${dark?'white':'#23292f'}" stroke-width="3.5" stroke-linecap="round"/>`}`;
 }
-const unknown = () => '<circle r="8.5" fill="#555e66"/><path d="M-4 0H4" stroke="#eff3f5" stroke-width="2"/>';
+const unknown = () => '<g class="unknown"><circle r="8.5" fill="#555e66"/><path d="M-4 0H4" stroke="#eff3f5" stroke-width="2"/></g>';
 export function fader(level:number|null, dark:boolean) {
   return `<rect x="-4.3" y="-64" width="8.6" height="130" rx="3" fill="#fcffff" opacity=".45"/>
     <rect x="-3.7" y="-64" width="7.4" height="128" rx="2.4" fill="url(#slot)" stroke="#53585c"/>

@@ -16,12 +16,13 @@ catch { document.documentElement.dataset.theme='light'; }
     </span>
   </button>
   <div id="imports" hidden>
-    <div>
-      <button id="empty-open">Open patches</button>
-      <button data-command="folder">Open folder</button>
-      <a href="https://www.udo-audio.com/super-6-support" target="_blank" rel="noreferrer">UDO downloads ↗</a>
+    <div class="local-files">
+      <button id="empty-open"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 2h8l4 4v12H4zM12 2v5h4M7 10h6m-6 4h4"/></svg>Open patches</button>
+      <button data-command="folder"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 4h6l2 2h8v11H2zM2 9h16"/></svg>Open folder</button>
     </div>
-    <p>We don’t have permission to include factory or add-on packs.<br>Open once. Files stay in this browser and are never uploaded.</p>
+    <span>Saved in this browser · No uploads</span>
+    <a href="https://www.udo-audio.com/super-6-support" target="_blank" rel="noreferrer">UDO downloads ↗</a>
+    <button id="pack-info" aria-haspopup="dialog">Why no factory patches?</button>
   </div>
   <div id="routes" role="group" aria-label="Modulation routes" hidden>
     <div class="route-label">

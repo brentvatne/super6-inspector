@@ -87,6 +87,9 @@ function selectionChanged(repeating=false) {
   render(repeating);
 }
 async function restoreLibrary() {
+  // Capture the prerendered positions before IndexedDB replaces the controls.
+  const main=$('#main');
+  if(main.dataset.initial==='setup') motion.update(main);
   const files=unpack(JSON.parse($('#patch-data').textContent ?? '[]'));
   let warning='';
   try {
@@ -100,8 +103,6 @@ async function restoreLibrary() {
   savedThrough=entries.length;
   if (model.init) { model.includeSetup(); model.select(model.init); }
   panel.manual=!model.current;
-  render();
-  if(picker.open) { filters(); library(); }
   if(errors.length || warning) notice([warning,...errors.slice(0,3)].join(' '),true);
 }
 
@@ -250,6 +251,7 @@ function renderRoutes(p:Patch|undefined) {
   }
 }
 function render(repeating=false) {
+  if(toolbar.inert) return;
   const p = current();
   const device = tab === 'device';
   renderRoutes(p);
@@ -273,6 +275,7 @@ function render(repeating=false) {
     const controls=main.querySelector('.instrument .controls');
     if (!controls) main.innerHTML=stage(p??setup,panel);
     else if (main.dataset.initial !== (entry?.id??'setup')) controls.innerHTML=panelControls(p??setup,panel);
+    if(main.dataset.initial==='setup') controls?.firstElementChild?.classList.add('startup');
     delete main.dataset.initial;
     motion.update(main,repeating);
     if(focused) $('#main').querySelector<HTMLElement>(`[data-action="${focused}"]`)?.focus({preventScroll:true});
@@ -489,6 +492,10 @@ document.addEventListener('click', e => {
   else if (button.dataset.tab) {tab=button.dataset.tab;render();}
   else if (button.dataset.region) {bytePage=Math.floor(Number(button.dataset.region)/256);render();}
   else if (command==='open'||button.id==='empty-open') $('#files').click();
+  else if (button.id==='pack-info') showDialog(`<h2>Why no factory patches?</h2>
+    <p>We don’t have permission to redistribute UDO’s factory or add-on packs.</p>
+    <p>Download a pack from UDO, unzip it and choose <strong>Open folder</strong>. Your patches reopen automatically in this browser. No files are uploaded.</p>
+    <a href="${$<HTMLAnchorElement>('#imports a').href}" target="_blank" rel="noreferrer">UDO downloads ↗</a>`);
   else if (command==='forget') pending=pending.then(forget);
   else if (command==='folder') $('#folders').click();
   else if (button.id==='prev-bytes') {bytePage--;render();}
@@ -583,4 +590,9 @@ document.addEventListener('dragenter',e=>{if(e.dataTransfer?.types.includes('Fil
 document.addEventListener('dragleave',()=>{if(--dragDepth<=0){dragDepth=0;$('#drop').classList.remove('visible');}});
 document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault();});
 document.addEventListener('drop',e=>{e.preventDefault();dragDepth=0;$('#drop').classList.remove('visible');if(e.dataTransfer)importFiles([...e.dataTransfer.files]);});
-let pending=restoreLibrary().catch(error => notice(String(error), true));
+let pending=restoreLibrary().catch(error=>notice(String(error),true)).finally(()=>{
+  toolbar.removeAttribute('aria-busy');
+  toolbar.inert=false;
+  render();
+  if(picker.open) { filters(); library(); }
+});
