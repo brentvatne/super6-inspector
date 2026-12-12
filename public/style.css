@@ -45,12 +45,18 @@ html{scrollbar-gutter:stable}
 #imports span,#imports #pack-info{color:var(--muted);font-size:12px;font-weight:400}
 #imports #pack-info{min-height:26px}
 #imports :is(button,a):is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:3px}
-.toolbar[aria-busy] .identity span{display:flex;align-items:center;min-height:1.15em}
-.toolbar[aria-busy] .identity span::before{content:"";width:8em;max-width:90%;height:.8em;border-radius:2px;background:color-mix(in srgb,var(--ink) 12%,transparent)}
+.toolbar:is([aria-busy],.revealing) .identity span{position:relative;min-height:1.15em}
+.toolbar:is([aria-busy],.revealing) .identity span::before{content:"";position:absolute;left:0;top:.17em;width:8em;max-width:90%;height:.8em;border-radius:2px;background:color-mix(in srgb,var(--ink) 12%,transparent)}
 .toolbar[aria-busy] :is(#source,#route-count){height:15px;box-sizing:content-box}
-.toolbar[aria-busy] :is(#source,#route-count)::before{width:7em}
-.toolbar[aria-busy] #route-name::before{width:6em}
+.toolbar :is(#source,#route-count)::before{width:7em}
+.toolbar #route-name::before{width:6em}
 .toolbar[aria-busy] #route-leds{visibility:hidden}
+@media(prefers-reduced-motion:no-preference){
+ .toolbar.revealing .identity span{animation:restore-text 400ms ease-in-out}
+ .toolbar.revealing .identity span::before{animation:reveal 400ms ease-in-out reverse both}
+ .toolbar.revealing :is(#imports,#route-leds){animation:reveal 400ms ease-in-out}
+}
+@keyframes restore-text{from{color:transparent}}
 .toolbar [hidden]{display:none!important}
 .states{margin-left:auto}
 #browse,#routes{border:0;border-left:1px solid currentColor;border-radius:0;background:transparent}
@@ -59,12 +65,11 @@ html{scrollbar-gutter:stable}
 #routes button{padding:0}
 #routes #route-toggle{width:100%;height:var(--title-height);padding:0 9px;text-align:left;background:transparent}
 #routes #route-toggle:disabled{opacity:1;color:var(--muted)}
-#route-toggle[aria-pressed=false]:enabled{color:var(--muted)}
 #route-toggle[aria-pressed=false] #route-count{border-color:color-mix(in srgb,var(--ink) 28%,transparent)}
 #routes:has(#route-toggle:enabled[aria-pressed=false]) #route-leds{pointer-events:none}
-#route-toggle:enabled:is(:hover,:focus-visible){color:var(--ink)}
 #routes #route-leds{position:absolute;right:8px;top:0;padding:0 3px;height:22px;min-height:22px;gap:5px}
-#routes :is(#route-leds,[data-action^="route:"]):disabled{color:var(--ink);opacity:.32}
+#route-toggle[aria-pressed=false]:enabled,
+#routes :is(#route-leds,[data-action^="route:"]):disabled{color:color-mix(in srgb,var(--ink) 32%,transparent);opacity:1}
 #route-leds svg{width:12px;height:12px}
 #routes [data-action^="route:"]{width:30px;height:100%;min-height:0}
 .toolbar button{letter-spacing:-.015em;min-height:36px;line-height:1;padding:0 12px;gap:9px;white-space:nowrap;font-weight:500}

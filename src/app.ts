@@ -250,7 +250,7 @@ function renderRoutes(p:Patch|undefined) {
     button.disabled=!active || p.amounts.length<2;
   }
 }
-function render(repeating=false) {
+function render(repeating=false, restoring=false) {
   if(toolbar.inert) return;
   const p = current();
   const device = tab === 'device';
@@ -271,6 +271,13 @@ function render(repeating=false) {
   $<HTMLButtonElement>('#list').disabled=!p;
   if (device) {
     const main=$('#main');
+    if(restoring) {
+      // A user selection during the crossfade takes precedence over startup.
+      window.setTimeout(()=>{
+        if(main.dataset.initial==='setup' && tab==='device') render();
+      },160);
+      return;
+    }
     const focused=main.querySelector(':focus')?.getAttribute('data-action');
     const controls=main.querySelector('.instrument .controls');
     if (!controls) main.innerHTML=stage(p??setup,panel);
@@ -591,8 +598,13 @@ document.addEventListener('dragleave',()=>{if(--dragDepth<=0){dragDepth=0;$('#dr
 document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault();});
 document.addEventListener('drop',e=>{e.preventDefault();dragDepth=0;$('#drop').classList.remove('visible');if(e.dataTransfer)importFiles([...e.dataTransfer.files]);});
 let pending=restoreLibrary().catch(error=>notice(String(error),true)).finally(()=>{
+  const restoring=toolbar.inert && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(restoring) {
+    toolbar.classList.add('revealing');
+    toolbar.addEventListener('animationend',()=>toolbar.classList.remove('revealing'),{once:true});
+  }
   toolbar.removeAttribute('aria-busy');
   toolbar.inert=false;
-  render();
+  render(false,restoring);
   if(picker.open) { filters(); library(); }
 });
