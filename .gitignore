@@ -1,0 +1,13 @@
+node_modules/
+dist/
+*.s6
+.DS_Store
+.vercel/
+assets/packs/
+*.bin
+.env*
+patch-sources.local.json
+research/
+public/init-reference.png
+public/desktop-init.png
+public/desktop-print.svg

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Super 6 Inspector</title>
+<script>
+try { document.documentElement.dataset.theme = localStorage.getItem('s6-theme') ?? (matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'); }
+catch { document.documentElement.dataset.theme='light'; }
+</script>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="0" height="0" aria-hidden="true" style="position:absolute"><!-- desktop-print --></svg>
+<header class="toolbar">
+  <button id="browse" aria-haspopup="dialog" aria-keyshortcuts="/ Meta+K Control+K">
+    <span class="identity" aria-live="polite">
+      <span id="source"></span>
+      <span id="title">Open library</span>
+    </span>
+  </button>
+  <div id="imports" hidden>
+    <button id="empty-open">Open patches</button>
+    <button data-command="folder">Open folder</button>
+    <a href="https://www.udo-audio.com/super-6-support" target="_blank" rel="noreferrer">UDO downloads ↗</a>
+  </div>
+  <div id="routes" role="group" aria-label="Modulation routes" hidden>
+    <div class="route-label">
+      <button id="route-toggle" aria-pressed="false">
+        <span class="identity" aria-live="polite">
+          <span id="route-count"></span>
+          <span id="route-name"></span>
+        </span>
+      </button>
+      <button id="route-leds" disabled data-action="amount"><span>Amount</span><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 5h12l-3-3M14 11H2l3 3"/></svg></button>
+    </div>
+    <button disabled data-action="route:previous" aria-label="Previous route"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 10 5-5 5 5"/></svg></button>
+    <button disabled data-action="route:next" aria-label="Next route"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5"/></svg></button>
+  </div>
+  <div class="states keys" role="group" aria-label="View">
+    <button data-mode="panel" aria-keyshortcuts="P"><span>Panel</span></button>
+    <button data-mode="shift" aria-keyshortcuts="S"><span>Shift</span></button>
+    <button data-mode="mod" aria-keyshortcuts="M"><span>Mod Assign</span></button>
+    <button id="list" aria-pressed="false" aria-keyshortcuts="L"><span>List</span></button>
+  </div>
+  <div class="utilities keys">
+    <button id="values" aria-pressed="false" aria-keyshortcuts="V"><span>Values</span></button>
+    <button id="help" aria-label="Keyboard shortcuts" aria-keyshortcuts="?" aria-haspopup="dialog"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><rect x="1.5" y="5" width="21" height="14" rx="2.5"/><path d="M5 9h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M5 12h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M8 15.2h8"/></svg></button>
+  </div>
+</header>
+<input hidden id="files" type="file" accept=".s6" multiple><input hidden id="folders" type="file" webkitdirectory multiple>
+<div id="notice" role="status" aria-live="polite"></div>
+<dialog id="picker" aria-label="Patches and commands">
+  <div class="search"><svg width="20" height="20" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="6"/><path d="M13 13L18 18"/></svg>
+    <input id="search" type="text" role="combobox" aria-controls="patches" aria-expanded="true" aria-autocomplete="list" aria-label="Search patches and commands" placeholder="Search patches and commands…" autocomplete="off" autofocus>
+    <button class="close">Esc</button>
+  </div>
+  <div class="filters"><select id="packs" aria-label="Filter pack"></select><select id="banks" aria-label="Filter bank"></select><button id="clear">Reset</button></div>
+  <div id="patches" role="listbox" aria-label="Results"></div>
+  <footer><span id="count" role="status"></span><span id="command-hint"><kbd id="command-key">⌘K</kbd> Commands</span><span>↑ ↓ Navigate</span><span>↵ Select</span></footer>
+</dialog>
+<main id="main"></main>
+<dialog id="detail"><button class="close" aria-label="Close details">×</button><div id="detail-content"></div></dialog>
+<div id="drop" aria-hidden="true">Drop .s6 patches</div>
+<template id="diagram"><img src="desktop-init.png" alt="Super 6 Desktop INIT control positions from page 18 of the owner’s manual"></template>
+<script type="module" src="app.js"></script>
+</body></html>

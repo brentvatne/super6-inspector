@@ -1,0 +1,95 @@
+# Super 6 Inspector
+
+A browser patch visualizer for UDO Super 6 `.s6` files. Browse patches, inspect stored waveforms and envelopes, compare values, and examine the original bytes. Everything runs locally. No MIDI connection or file upload.
+
+The browser and command line share the same TypeScript reader and library. Open a file or folder on desktop or mobile. Without a bundled library the panel shows **INIT Setup**, a guide to the hardware positions in Manual mode. A local build with a configured **INIT File** opens on that patch instead. See [format evidence](docs/FORMAT.md) for limits.
+
+```sh
+# Install development dependencies.
+bun install
+```
+
+```sh
+# Build a self-contained browser file.
+bun run build
+```
+
+```sh
+# Open the app on macOS.
+open dist/index.html
+```
+
+Click the patch name or press `/` to search. You can skip letters in a name, such as `sprhrns` for SuperHorns. Use `←` / `→` or `K` / `J` to step through patches. When an INIT file is configured, press `I` to compare with INIT File and press it again to return. Known positions animate unless reduced motion is on.
+
+Use `⌘K` or `Ctrl+K` for commands, including file and folder imports. Press `?` for shortcuts.
+
+## Additional information
+
+<details>
+<summary><strong>Features and limits</strong></summary>
+
+- `P` selects Panel. Hold Shift for secondary functions or press `S` to latch them. Press the active view key (`P`, `S`, `M` or `L`) again to return to the previous view.
+- Click the route by the patch name or press `M` to toggle Mod Assign. Use `↑` / `↓` for routes and `←` / `→` or `K` / `J` for patches. Press Esc to return to Panel.
+- In Mod Assign, click the LED mode in the header or the Mod Amount encoder. Routing lights the selected source and destination. Amount uses the LEDs as a signed meter. Underlines identify the selected keys.
+- `V` toggles Values across Panel, Shift and Mod Assign. Shift keeps its orange function labels alongside the primary readings. Mod Assign adds the signed amount below the encoder. INIT Setup shows approximate fader positions.
+- `L` opens List on Parameters. Select a row for evidence, or open List on INIT Setup to view the original diagram.
+- List → Mod shows saved routes. Select a row to see it on the panel.
+- In List → Compare, click the comparison patch to search all packs. Choosing a result leaves the main patch and its filters in place. Comparison uses exact raw values, overlays stored waves and counts differing bytes, including unmapped regions.
+- Export JSON, Markdown or the unchanged original `.s6` file.
+- The reader accepts revisions 2–5 at 36,224 bytes and 7–8 at 36,416 bytes.
+- Levels use a relative 0–10 scale. DDS 2 tune and LFO 2 rate show raw values. Envelope shapes are schematic. Saved modulation amounts have partial coverage and may be inactive.
+- Identical file contents are loaded once. The first import supplies the displayed name and bank. Folder imports preserve bank paths; individual file imports cannot recover the enclosing bank.
+- Only the theme preference persists. Patch data stays in the tab's memory. There is no editing, audio synthesis or hardware verification.
+- `dist/index.html` embeds the configured patches and diagram. Keep it private unless you have redistribution permission.
+
+</details>
+
+<details>
+<summary><strong>Command-line reader</strong></summary>
+
+```sh
+# Print decoded values and provenance as JSON. Reads files without changing them.
+bun analyze ../patch_banks/e1/p2_Sporty_Bass_MJ.s6
+bun analyze --list sporty
+bun analyze --init
+bun analyze --compare ../patch_banks/e1/p2_Sporty_Bass_MJ.s6
+```
+
+Use `bun analyze --midi-audit path/to/patch.s6` to compare inferred readings with UDO’s controller tables offline. See [MIDI limits](docs/MIDI.md).
+
+Add a second path after `--compare` to replace the default INIT comparison. Each input produces one JSON object. Failures are printed to stderr and return a nonzero exit status.
+
+</details>
+
+## Contributing
+
+<details>
+<summary><strong>Development and verification</strong></summary>
+
+Requires Bun and a current browser. The app uses TypeScript and browser APIs without a UI framework.
+
+```sh
+# Run TypeScript checks, reader tests and the production build.
+bun run check
+```
+
+```sh
+# Build and serve locally; exits after two hours or Ctrl+C.
+bun run dev
+```
+
+The server uses `http://127.0.0.1:4173`. Run the build again after source changes; there is no watcher.
+
+The public build uses original text and scale drawings based on the [Desktop hardware](https://www.udo-audio.com/super-6-desktop). Run `bun run build --public` to omit private patches and manual artwork. For optional local vector legends, install Poppler and run `bun scripts/legends.ts /path/to/UDO-Super-6-Manual.pdf` with [the v1.4 manual](https://files.kraftmusic.com/media/ownersmanual/UDO_Audio_Super_6_Owners_Manual_v14.pdf#page=18).
+
+The build reads `patch-sources.local.json`, an array of sources with `id`, display `name` and a file or folder `path` relative to that configuration. Set `init` to true for the INIT file and place the Desktop manual crop at `public/desktop-init.png`. Without a configuration, the build includes `../patch_banks` if present and otherwise starts empty.
+
+The factory tests run when `../patch_banks` exists. They check all 64 files and compare 66 continuous readings, 36 enumeration readings and 16 modulation amounts against three published screenshots. These references were also used to infer the mappings: agreement is a regression check, not independent hardware validation. See [validation](docs/VALIDATION.md) and [patch/firmware research](docs/RESEARCH.md).
+
+Add mappings in `src/schema.ts` only when supported by evidence. Preserve unresolved values, document provenance, and test independently observed readings. `src/patch.ts` reads files, `src/library.ts` handles selection and filtering, and `src/desktop.ts` describes the Desktop panel and modulation rows. Keep browser rendering and file pickers in `src/app.ts`.
+
+</details>
+
+## License
+
+No software license has been selected. Factory patches remain the property of their respective rights holders and are excluded from source control.
