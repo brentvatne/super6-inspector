@@ -5,6 +5,7 @@
 try { document.documentElement.dataset.theme = localStorage.getItem('s6-theme') ?? (matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'); }
 catch { document.documentElement.dataset.theme='light'; }
 </script>
+<link rel="icon" type="image/svg+xml" sizes="any" href="favicon.svg">
 <link rel="stylesheet" href="style.css"></head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="0" height="0" aria-hidden="true" style="position:absolute"><!-- desktop-print --></svg>

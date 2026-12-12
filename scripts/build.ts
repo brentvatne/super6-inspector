@@ -19,6 +19,7 @@ const resultSet = await library.add(unpack(files));
 if (resultSet.errors.length) throw new Error(resultSet.errors.join('\n'));
 const diagram = Bun.file(join(root, 'public/desktop-init.png'));
 const image = library.init ? 'data:image/png;base64,' + Buffer.from(await diagram.arrayBuffer()).toString('base64') : '';
+const favicon = await Bun.file(join(root, 'public/favicon.svg')).text();
 const css = await Bun.file(join(root, 'public/style.css')).text();
 const js = await Bun.file(join(root, 'dist/app.js')).text();
 let template = await Bun.file(join(root, 'public/index.html')).text();
@@ -37,6 +38,7 @@ template=new HTMLRewriter()
 const localPrint=Bun.file(join(root,'public/desktop-print.svg'));
 const print=publicBuild || !await localPrint.exists() ? printedLegends() : await localPrint.text();
 const html = template.replace('<!-- desktop-print -->', () => print).replace('<link rel="stylesheet" href="style.css">', () => `<style>${css}</style>`)
+  .replace('favicon.svg', () => 'data:image/svg+xml,' + encodeURIComponent(favicon))
   .replace('desktop-init.png', () => image)
   .replace('<script type="module" src="app.js"></script>', () => `<script type="application/json" id="patch-data">${JSON.stringify(files).replaceAll('<','\\u003c')}</script><script>${js.replaceAll('</script','<\\/script')}</script>`);
 await Bun.write(join(root, 'dist/index.html'), html);
