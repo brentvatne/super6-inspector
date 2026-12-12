@@ -24,13 +24,71 @@ describe('reader',()=>{
   });
   test('preserves bytes independently, unknowns, and out-of-range values',()=>{
     const b=synthetic(),v=new DataView(b.buffer);v.setUint16(0x910,65535,true);b[0x8c6]=255;
+    b[0x8fa]=b[0x8fb]=1;
     const p=parsePatch(b,'patch_banks/b2/p8_<Long & Name>.s6');
     expect(p.bank).toBe('B2');expect(p.slot).toBe('8');expect(p.name).toBe('<Long & Name>');
     expect(value(p,'mix.balance').normalized).toBeNull();expect(value(p,'dds2.wave').text).toBe('Unknown (255)');
-    expect(value(p,'filter.hpf').raw).toBeNull();expect(p.warnings).toHaveLength(1);
+    expect(value(p,'filter.hpf')).toMatchObject({raw:257, confidence:'unknown'});expect(p.warnings).toHaveLength(1);
     b[0]=0;expect(p.bytes[0]).not.toBe(0);
-    const report=jsonReport(p);expect(report.parameters.find(v=>v.id==='filter.hpf')?.raw).toBeNull();
+    const report=jsonReport(p);expect(report.parameters.find(v=>v.id==='filter.hpf')).toMatchObject({raw:257,byteLength:2});
     expect(markdownReport(p)).toContain('Unknown');
+  });
+  test('flag pairs preserve byte order, polarity and invalid states',()=>{
+    const b=synthetic(), v=new DataView(b.buffer);
+    const cases: [string, number, (string|null)[]][]=[
+      ['filter.hpf',0x8fa,['Off','Fix','Track',null]],
+      ['dds.target',0x8d6,[null,'DDS 1','DDS 2','Both']],
+      ['dds.pwmSource',0x8d8,[null,'LFO 1','ENV 1','Both']],
+      ['filter.source',0x8dc,[null,'ENV 1','ENV 2','1 + 2']],
+      ['voice.bendTarget',0x8fc,['Both','DDS 2','DDS 1',null]],
+      ['lfo2.dds',0x8fe,['Both','DDS 2','DDS 1',null]],
+    ];
+    for(const [id,offset,labels] of cases) for(const [i,raw] of [0,1,256,257,2].entries()){
+      v.setUint16(offset,raw,true);
+      const reading=value(parsePatch(b),id);
+      expect(reading.raw).toBe(raw);
+      expect(reading.text).toBe(labels[i]??`Unknown (${raw})`);
+      if(!labels[i]) expect(reading.code).toBeUndefined();
+    }
+  });
+  test('older revisions expose only the LFO 2 filter coefficient and omit the fixed cutoff',()=>{
+    const b=synthetic();
+    new DataView(b.buffer).setUint16(0x5c4,800,true);
+    for(const rev of [2,3]) {
+      b[36]=rev;
+      const p=parsePatch(b);
+      expect(value(p,'filter.hpfCutoff').raw).toBeNull();
+      expect(jsonReport(p).parameters.find(v=>v.id==='filter.hpfCutoff')).toMatchObject({raw:null,offset:null,byteLength:0});
+      expect(value(p,'lfo2.vcf')).toMatchObject({raw:800,text:'Raw 800',normalized:null,definition:{kind:'raw',offset:0x5c4}});
+    }
+    b[36]=4;
+    expect(value(parsePatch(b),'lfo2.vcf')).toMatchObject({raw:0,normalized:0,definition:{offset:0x932}});
+  });
+  test('warns about unmapped modulation words without inventing a route',()=>{
+    const b=synthetic();
+    new DataView(b.buffer).setInt16(0x9f4,-123,true);
+    const p=parsePatch(b);
+    expect(p.amounts).toHaveLength(0);
+    expect(jsonReport(p).warnings[0]).toContain('0x9F4 (raw -123)');
+    expect(markdownReport(p)).toContain('0x9F4 (raw -123)');
+  });
+  test('range and clock settings change the meaning of unchanged controls',()=>{
+    const b=synthetic(),v=new DataView(b.buffer);
+    b[0x8c7]=2; b[0x8cd]=3;
+    v.setUint16(0x924,7<<11,true); v.setUint16(0x926,10<<11,true);
+    const free=parsePatch(b);
+    expect(value(free,'dds2.mode').text).toBe('Sync');
+    expect(value(free,'dds.cross').text).toContain('DDS 1 → DDS 2');
+    b[0x8cd]=0; b[0x8e8]=1;
+    const synced=parsePatch(b);
+    expect(value(synced,'dds2.mode').text).toBe('Audio in');
+    expect(value(synced,'dds.cross').text).toContain('DDS 2 → DDS 1');
+    expect(value(synced,'delay.time').text).toContain('Dotted 1/8');
+    expect(value(synced,'lfo1.rate').text).toContain('1/4');
+    expect(compare(free,synced).map(v=>v.left.definition.id)).toEqual(['dds2.range','dds2.mode','dds.cross','lfo1.rate','delay.time','arp.sync']);
+    b[0x8f5]=4; b[0x8cd]=255;
+    expect(value(parsePatch(b),'lfo1.rate').text).toBe(value(free,'lfo1.rate').text);
+    expect(value(parsePatch(b),'dds2.mode').confidence).toBe('unknown');
   });
   test('conflicting delay words remain visible in comparisons and reports',()=>{
     const b=synthetic();
@@ -40,11 +98,63 @@ describe('reader',()=>{
     expect(value(patch,'delay.feedback')).toMatchObject({raw:0,mirror:30459,confidence:'unknown',normalized:null});
     expect(compare(first,patch)).toHaveLength(1);
     expect(jsonReport(patch).parameters.find(p=>p.id==='delay.feedback')?.alternateRaw).toBe(30459);
+    expect(value(patch,'delay.feedback').estimate).toBeUndefined();
+    new DataView(b.buffer).setUint16(0x4c84,30459,true);
+    const shared=parsePatch(b);
+    expect(value(shared,'delay.feedback')).toMatchObject({raw:0,mirror:30459,copy:30459,estimate:30459/32767,normalized:null,confidence:'unknown'});
+    expect(compare(patch,shared)).toHaveLength(1);
+    expect(markdownReport(shared)).toContain('Shared 9.3 (0 / 30459)');
+  });
+  test('the LFO 1 rate and phase describe the selected mode',()=>{
+    const b=synthetic();
+    b[0x8f5]=2;
+    new DataView(b.buffer).setUint16(0x924,32767,true);
+    const random=parsePatch(b);
+    expect(value(random,'lfo1.phase').text).toContain('Pan spread');
+    expect(value(random,'lfo1.rate').text).toBe('10.0');
+    b[0x8c4]=1; b[0x4b60]=1;
+    expect(value(parsePatch(b),'lfo1.rate').text).toContain('White noise');
+    expect(value(parsePatch(b),'lfo1.phase').text).toBe('0.0');
+  });
+  test('partial LFO 2 labels preserve differences in the possible aftertouch flag',()=>{
+    const b=synthetic();
+    b[0x8f2]=1;
+    const first=parsePatch(b);
+    b[0x8f3]=1;
+    const second=parsePatch(b);
+    expect(value(first,'lfo2.mode')).toMatchObject({raw:1,text:'Triggered'});
+    expect(value(second,'lfo2.mode')).toMatchObject({raw:257,text:'Triggered'});
+    expect(compare(first,second)).toHaveLength(1);
+    b[0x8f3]=2;
+    expect(value(parsePatch(b),'lfo2.mode').confidence).toBe('unknown');
+  });
+  test('fader estimates invert the squared table without rescaling stored levels',()=>{
+    const b=synthetic(),v=new DataView(b.buffer);
+    for(const a of [0x120,0xf4,0xf8]) v.setUint16(a,6625,true);
+    const patch=parsePatch(b);
+    for(const id of ['lfo1.phase','env2.sustain','filter.lfo']){
+      expect(value(patch,id).normalized).toBe(6625/32767);
+      expect(value(patch,id).estimate).toBeCloseTo(.4517,4);
+    }
+    v.setUint16(0x120,6626,true);
+    expect(value(parsePatch(b),'lfo1.phase').estimate).toBeUndefined();
   });
   test('comparison includes exact raw differences hidden by rounded values',()=>{
     const a=synthetic(),b=a.slice();new DataView(b.buffer).setUint16(0x910,1,true);
     const p=parsePatch(a),q=parsePatch(b);expect(value(p,'mix.balance').text).toBe(value(q,'mix.balance').text);
     expect(compare(p,q)).toHaveLength(1);expect(byteDifferences(p,q)).toBe(1);expect(byteDifferences(p,p)).toBe(0);
+  });
+  test('only observed second-bank wave slots get labels',()=>{
+    const b=synthetic();
+    for(const code of [41,46,47]) {
+      b[0x8c0]=code;
+      expect(value(parsePatch(b),'dds1.wave').text).toBe('Wave '+(code-16));
+    }
+    b[0x8c0]=21;
+    expect(value(parsePatch(b),'dds1.wave').code).toBeUndefined();
+    b[0x8c0]=42;b[0x8c1]=3;
+    expect(value(parsePatch(b),'dds1.wave').text).toBe('Unknown (42)');
+    expect(value(parsePatch(b),'dds1.super').confidence).toBe('unknown');
   });
 });
 describe.skipIf(!factoryFiles.length)('supplied factory corpus',()=>{
@@ -86,10 +196,9 @@ describe.skipIf(!factoryFiles.length)('supplied factory corpus',()=>{
       expect(p.amounts.map(a=>Number(a.amount.toFixed(1)))).toEqual(expected[i]!);
     }
   });
-  test('unestablished DDS 1 wave codes remain unknown',()=>{
-    const b=synthetic(); b[0x8c0]=41;
-    expect(value(parsePatch(b),'dds1.wave').text).toBe('Unknown (41)');
-    b[0x8c1]=3;
-    expect(value(parsePatch(b),'dds1.super').confidence).toBe('unknown');
+  test('Canada agrees with the additional published filter and oscillator readout',async()=>{
+    const p=parsePatch(await read('e1/p3_Canada_MJ.s6'));
+    expect(['dds1.wave','dds2.mode','filter.hpf','filter.source'].map(id=>value(p,id).text)).toEqual(['Wave C','Normal','Fix','ENV 1']);
+    expect(['dds2.tune','filter.cutoff','filter.resonance'].map(id=>value(p,id).raw)).toEqual([15639,6991,2565]);
   });
 });

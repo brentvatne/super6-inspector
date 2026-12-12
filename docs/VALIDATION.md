@@ -1,15 +1,34 @@
 # Validation
 
-Checked the local production build on 2026-12-12.
+Checked on 2026-12-12 with the local library, Bun CLI and TypeScript reader. [Control inventory](COVERAGE.md) · [Format](FORMAT.md) · [Cross-checks](RESEARCH.md#cross-checks)
 
-- `npx tsc --noEmit` and `bun run check` passed. The latter ran 20 tests with 878 assertions and built the offline page.
-- Decoding the manifest in `dist/index.html` produced exactly the 151 original byte sequences. The embedded diagram matched `public/desktop-init.png`. No absolute home directory appeared in the page.
-- The CLI listed all 151 files. Searching for Sporty found one factory patch. Its comparison against default INIT matched the comparison against the supplied INIT file, with 30 parameter differences and 9,811 differing bytes. The two methods of reading INIT produced identical parameter reports.
-- Reference checks cover 66 continuous readings, 36 switch readings and 16 signed modulation amounts in three [published readouts](FORMAT.md#sources). The references guided inference. Hardware verification remains open.
-- Rendered all 151 panels and checked that each of the 348 nonzero saved amounts has a visible destination. Checked signed amounts in all 348 Mod Assign renders with Values enabled. Reviewed local SVG renders of the manual panel, Shift, raw values and Mod Assign using the embedded vector legends.
-- In jsdom, the initial HTML before the embedded library contained the full INIT File panel. Startup retained the same SVG node, controls and header labels. Returning from INIT Setup produced identical SVG markup. Also checked the saved dark theme and opening List from Mod Assign with both a click and `L`.
-- A jsdom run executed the production HTML with simulated dialog and scrolling APIs. Checked startup on INIT File, switching to INIT Setup, returning from INIT within a filtered bank, command search, cancellation, Shift hold and latch, Values across all three modes, route arrows, modulation keys and destinations, List columns, details and graphs, the last extended byte, diagram access and theme selection. Interrupted an animation after 70 ms, compared three positions across the interruption, then checked all 37 motion targets on the first factory patch. Reduced motion applied the final positions immediately.
-- Simulated 12 rapid patch changes in jsdom, with a frame after every third key event. The controls changed position between repeats and reached the final targets on the next frame after settling. The patch and route sections kept the same CSS widths. Checked return to List → Compare with each panel shortcut and with the route preview.
-- In the production HTML, jsdom stepped through all 151 files in List → Mod. It checked the empty state on 70 patches and cycled through 348 rows on the other 81. It also checked opening a selected route on the panel, shortcut help, independent patch and route keys, fuzzy comparison search and cancellation.
-- Native browser layout and file dialogs were not retested. The browser-independent tests cover the rendered SVG, movement calculations, catalog and decoder. No hardware was connected.
-- The [research scripts](RESEARCH.md#reproduce) ran against all local patches and the supplied firmware. Reports are in `research/patch-findings.json` and `research/firmware-findings.json`. The firmware payload remains unresolved.
+## Results
+
+- `npx tsc --noEmit` and `bun run check` passed. The latter ran 30 tests with 1,216 assertions and built the offline page.
+- The production manifest contained the original bytes of all 151 files, once each. The embedded Desktop diagram matched the local PNG and the HTML contained no absolute home directory.
+- Comparing against the reader at `f526194` preserved 6,946/6,946 previously available raw readings, 4,182/4,182 normalized levels, 2,107/2,107 interpreted switch labels and 348/348 modulation amounts. The [registry](../src/schema.ts) now has 71 fields including 62 with inferred labels or levels, up from 47 and 42 respectively.
+- `bun analyze --list sporty` returned one factory patch. The explicit and default INIT comparisons were identical. Sporty Bass differs from INIT in 41 mapped readings and 9,811 bytes. The previous reader reported 30 and 9,811. A comparison includes meaning changes such as the reversal of cross modulation in Sync.
+- Checks against the [published examples](FORMAT.md#sources) covered 66 levels, 36 switch readings and 16 modulation amounts in Sporty Bass, Starburst Keys and Crickets. The Canada test checked seven matching fields. Two additional fields differ from the published Canada example. The references guided the mapping.
+- All 151 TypeScript panel renders stayed within control travel limits. All 377 nonzero signed amounts appeared in the generated Mod Assign markup with Values on. Of these, 372 have a panel destination and five have a tentative ENV 1 attack hold label. A synthetic nonzero word in an unmapped row produced a warning and no invented route.
+- The [MIDI audit](MIDI.md) returned no reference value for unresolved switches or partial trigger readings. All 39 distinct NRPN addresses matched their CC counterpart plus 1024.
+
+## Corpus
+
+Count each SHA-256 once. These are files, not independent hardware trials. Six records in a file represent related voice states. All 16 long files are from one pack.
+
+| Source | Files | HPF Off / Fix / Track | Nonempty tables | Nonzero cells | Feedback conflicts | Drift conflicts |
+|---|---:|---:|---:|---:|---:|---:|
+| INIT | 1 | 1 / 0 / 0 | 0 | 0 | 0 | 0 |
+| Factory | 64 | 54 / 8 / 2 | 39 | 169 | 38 | 64 |
+| Patch Pack 01 | 64 | 56 / 4 / 4 | 30 | 95 | 6 | 40 |
+| Hazel Mills | 6 | 3 / 3 / 0 | 3 | 23 | 2 | 1 |
+| ST49 | 16 | 12 / 2 / 2 | 16 | 90 | 0 | 2 |
+| **Total** | **151** | **126 / 17 / 8** | **88** | **377** | **46** | **107** |
+
+The 71 fields across 151 files give 10,721 readings. The reader reported 9,192 inferred labels or levels (85.7%), 459 raw values (4.3%), 906 candidates (8.5%) and 164 conflicts or missing labels (1.5%). The 164 comprise 107 drift, 46 feedback, six absent HPF settings, four unknown wave codes and one unconfirmed unison size. Six older files have a raw LFO 2 filter coefficient in place of the newer level.
+
+## Limits
+
+Hardware recall, physical calibration, native browser layout and file dialogs remain unverified. Earlier simulated DOM checks covered the empty and populated builds. The final verification used the CLI, library and direct inspection of the build output. The inspector sends no MIDI and never rewrites patches.
+
+Run the [research commands](RESEARCH.md#reproduce) for the independent byte checks. The local catalog and generated reports stay outside source control.

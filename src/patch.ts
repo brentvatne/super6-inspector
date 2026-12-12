@@ -7,12 +7,16 @@ export function checkSize(size: number) {
 }
 export const WAVE_OFFSET = 19840;
 export const WAVE_SAMPLES = 4096;
-export type Value = {definition: Definition; raw: number | null; mirror?: number; normalized: number | null; text: string; confidence: 'inferred' | 'unknown'};
+export type Value = {
+  definition: Definition; raw: number | null; code?: number; mirror?: number; copy?: number;
+  normalized: number | null; estimate?: number; text: string; confidence: 'inferred' | 'unknown';
+};
 export type Patch = {
   name: string; embeddedName: string; filename: string; bank: string | null; slot: string | null;
   amounts: ReturnType<typeof savedAmounts>; version: number; bytes: Uint8Array; values: Value[]; waves: [number[], number[]]; warnings: string[];
 };
 const ascii = (b: Uint8Array, start: number, size: number) => new TextDecoder().decode(b.subarray(start, start + size)).split('\0')[0]!.trim();
+const width = (d: Definition) => d.byte || (d.kind === 'enum' && !d.pair) ? 1 : 2;
 export function parsePatch(input: Uint8Array, filename = 'patch.s6'): Patch {
   checkSize(input.length);
   const bytes = new Uint8Array(input);
@@ -32,34 +36,49 @@ export function parsePatch(input: Uint8Array, filename = 'patch.s6'): Patch {
   const slot = /^p([1-8])(?:_|\.)/i.exec(leaf)?.[1] ?? null;
   const warnings: string[] = [];
   const values = definitions.map((definition): Value => {
-    if (definition.offset === undefined) return {definition, raw: null, normalized: null, text: 'Unknown', confidence: 'unknown'};
-    const raw = definition.kind === 'enum' ? view.getUint8(definition.offset) : view.getUint16(definition.offset, true);
-    if (definition.kind === 'candidate') return {definition,raw,normalized:null,text:`Candidate ${raw}`,confidence:'unknown'};
-    if (definition.kind === 'enum') {
-      const text = definition.labels?.[raw];
-      return {definition, raw, normalized: null, text: text ?? `Unknown (${raw})`, confidence: text ? 'inferred' : 'unknown'};
+    if (version < 4 && definition.before4 !== undefined) {
+      if (!definition.before4) return {definition, raw: null, normalized: null, text: 'Unknown', confidence: 'unknown'};
+      definition = {...definition, ...definition.before4, kind: 'raw', max: undefined};
     }
-    if (definition.kind === 'raw') return {definition, raw, normalized: null, text: `Raw ${raw}`, confidence: 'inferred'};
+    const raw = width(definition) === 1 ? view.getUint8(definition.offset) : view.getUint16(definition.offset, true);
+    const position = definition.position?.(raw, view);
+    const estimate = position !== undefined && position >= 0 && position <= 1 ? position : undefined;
+    if (definition.kind === 'candidate') return {definition,raw,estimate,normalized:null,text:`Candidate ${raw}`,confidence:'unknown'};
+    if (definition.kind === 'enum') {
+      const {labels, pair} = definition;
+      const code = pair ? pair.findIndex(entry => Array.isArray(entry) ? entry.includes(raw) : entry === raw) : raw;
+      const text = typeof labels === 'function' ? labels(code, view) : labels?.[code];
+      return {definition, raw, code: text ? code : undefined, normalized: null, text: text ?? `Unknown (${raw})`, confidence: text ? 'inferred' : 'unknown'};
+    }
+    if (definition.kind === 'raw') return {definition, raw, estimate, normalized: null, text: `Raw ${raw}`, confidence: 'inferred'};
+    const max = definition.max!;
     if (definition.mirror !== undefined) {
       const mirror = view.getUint16(definition.mirror, true);
-      if (mirror !== raw) return {definition, raw, mirror, normalized: null, text: `Unknown (${raw} / ${mirror})`, confidence: 'unknown'};
+      if (mirror !== (definition.expected?.(raw) ?? raw)) {
+        const copy = definition.copy === undefined ? undefined : view.getUint16(definition.copy, true);
+        const shared = raw === 0 && mirror === copy && mirror <= max;
+        const reading = shared ? `Shared ${(mirror * 10 / max).toFixed(1)}` : 'Unknown';
+        return {definition, raw, mirror, copy, normalized:null, estimate:shared ? mirror / max : undefined,
+          text:`${reading} (${raw} / ${mirror})`, confidence:'unknown'};
+      }
     }
-    const max = definition.max!;
     if (raw > max) {
       warnings.push(`${definition.group} / ${definition.name}: raw value ${raw} is outside the inferred 0–${max} range.`);
       return {definition, raw, normalized: null, text: `Unknown (${raw})`, confidence: 'unknown'};
     }
-    return {definition, raw, normalized: raw / max, text: (raw * 10 / max).toFixed(1), confidence: 'inferred'};
+    const context = definition.context?.(raw, view);
+    const text = (raw * 10 / max).toFixed(1) + (context ? ` · ${context}` : '');
+    return {definition, raw, normalized: raw / max, estimate, text, confidence: 'inferred'};
   });
   // These are stored cycles, not a simulation of the audible patch or its selected LFO mode.
   const wave = (offset: number) => Array.from({length: WAVE_SAMPLES}, (_, i) => view.getInt16(offset + i * 2, true));
-  return {name: (fileName || embeddedName || 'Untitled').replaceAll('_', ' '), embeddedName, filename, bank, slot, version, amounts: savedAmounts(view), bytes, values, waves: [wave(WAVE_OFFSET), wave(WAVE_OFFSET + WAVE_SAMPLES * 2)], warnings};
+  return {name: (fileName || embeddedName || 'Untitled').replaceAll('_', ' '), embeddedName, filename, bank, slot, version, amounts: savedAmounts(view,warnings), bytes, values, waves: [wave(WAVE_OFFSET), wave(WAVE_OFFSET + WAVE_SAMPLES * 2)], warnings};
 }
 export const value = (patch: Patch, id: string) => patch.values.find(v => v.definition.id === id)!;
 export function compare(a: Patch, b: Patch) {
   return a.values.flatMap((left, i) => {
     const right = b.values[i]!;
-    return left.raw !== right.raw || left.mirror !== right.mirror ? [{left, right}] : [];
+    return left.raw !== right.raw || left.mirror !== right.mirror || left.copy !== right.copy || left.text !== right.text ? [{left, right}] : [];
   });
 }
 export function byteDifferences(a: Patch, b: Patch, start = 0, end = Math.max(a.bytes.length, b.bytes.length)) {
@@ -74,7 +93,13 @@ export function jsonReport(p: Patch) {
     mapping: 'Experimental mappings inferred from reference readouts, the manual and patch data. No hardware verification.',
     scale: 'Continuous readings are relative to each field maximum (0–10). Physical positions and units are uncalibrated.',
     source: referenceURL,
-    parameters: p.values.map(v => ({id: v.definition.id, group: v.definition.group, name: v.definition.name, value: v.text, raw: v.raw, alternateRaw: v.mirror, alternateOffset: v.definition.mirror, maximum: v.definition.max ?? null, offset: v.definition.offset ?? null, confidence: v.confidence, note: v.definition.note})),
+    parameters: p.values.map(v => ({
+      id: v.definition.id, group: v.definition.group, name: v.definition.name, kind: v.definition.kind, value: v.text, raw: v.raw,
+      alternateRaw: v.mirror, alternateOffset: v.definition.mirror, copyRaw: v.copy, copyOffset: v.definition.copy,
+      maximum: v.raw === null ? null : v.definition.max ?? null, estimatedPosition: v.estimate,
+      offset: v.raw === null ? null : v.definition.offset, byteLength: v.raw === null ? 0 : width(v.definition),
+      confidence: v.confidence, note: v.definition.note,
+    })),
     waves: {interpretation: 'Stored DDS 1 and LFO 1 cycles, signed 16-bit little-endian; selection/routing not established.', dds1: p.waves[0], lfo1: p.waves[1]},
     modulation: {note: matrixNote, amounts: p.amounts},
     warnings: p.warnings,
@@ -82,8 +107,9 @@ export function jsonReport(p: Patch) {
 }
 export function markdownReport(p: Patch) {
   const escape = (s: string) => s.replaceAll('|', '\\|').replace(/[\r\n]/g, ' ');
-  return `# ${escape(p.name)}\n\nSource: ${escape(p.filename)}\n\nExperimental mappings without hardware verification. Level readings use a relative 0–10 scale. Physical control positions and units are uncalibrated.\n\n[Mapping evidence](${referenceURL})\n\n| Section | Parameter | Value | Raw | Offset | Confidence |\n|---|---|---|---|---|---|\n` + p.values.map(v => `| ${v.definition.group} | ${v.definition.name} | ${v.text} | ${v.raw ?? '—'} | ${v.definition.offset === undefined ? '—' : hex(v.definition.offset)} | ${v.confidence} |`).join('\n') + '\n\n## Modulation\n\n' + matrixNote + '\n\n' +
-    p.amounts.map(a => `- ${a.source} → ${a.destination} · ${a.amount.toFixed(1)} (raw ${a.raw}, ${hex(a.offset)})`).join('\n') + '\n';
+  return `# ${escape(p.name)}\n\nSource: ${escape(p.filename)}\n\nExperimental mappings without hardware verification. Level readings use a relative 0–10 scale. Physical control positions and units are uncalibrated.\n\n[Mapping evidence](${referenceURL})\n\n| Section | Parameter | Value | Raw | Offset | Confidence |\n|---|---|---|---|---|---|\n` + p.values.map(v => `| ${v.definition.group} | ${v.definition.name} | ${v.text} | ${v.raw ?? '—'} | ${v.raw === null ? '—' : hex(v.definition.offset)} | ${v.confidence} |`).join('\n') + '\n\n## Modulation\n\n' + matrixNote + '\n\n' +
+    p.amounts.map(a => `- ${a.source} → ${a.destination} · ${a.amount.toFixed(1)} (raw ${a.raw}, ${hex(a.offset)})`).join('\n') + '\n' +
+    (p.warnings.length ? '\n## Warnings\n\n' + p.warnings.map(w => '- ' + escape(w)).join('\n') + '\n' : '');
 }
 export const hex = (n: number) => '0x' + n.toString(16).toUpperCase().padStart(4, '0');
 export const regions = [

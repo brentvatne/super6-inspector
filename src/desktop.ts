@@ -20,21 +20,27 @@ export const destinations = ['LFO 1 rate', 'Cross mod', 'ENV 1 decay', 'ENV 2 re
 // Rows with identified destinations. Leave gaps for unresolved destinations.
 const rows = new Map([
   ...destinations.map((name, row): [number,string] => [0x960 + row * 16, name]),
-  [0x9e0,'LFO 1 rate'], [0xa00,'LR phase'], [0xa50,'Cross mod'], [0xae0,'DDS 2 tune'],
-  [0xaf0,'Delay level'], [0xb60,'ENV 1 attack'], [0xb70,'ENV 1 decay'], [0xb80,'ENV 1 sustain'],
+  [0x9e0,'LFO 1 rate'], [0xa00,'LR phase'], [0xa30,'PW / detune'], [0xa50,'Cross mod'], [0xae0,'DDS 2 tune'],
+  [0xaf0,'Delay level'], [0xb00,'Delay time'], [0xb10,'Delay feedback'], [0xb30,'Oscillator mix'],
+  [0xb60,'ENV 1 attack'], [0xb70,'ENV 1 decay'], [0xb80,'ENV 1 sustain'],
   [0xb90,'ENV 1 release'], [0xba0,'ENV 2 attack'], [0xbc0,'ENV 2 sustain'], [0xbd0,'ENV 2 release'],
   [0xbe0,'Filter cutoff'], [0xbf0,'Filter resonance'], [0xc00,'Filter envelope amount'],
   [0xc10,'Filter LFO 1 amount'], [0xc20,'Filter DDS 2 amount'], [0xc40,'VCA LFO 1 amount'],
-  [0xc60,'LFO 2 rate'],
+  [0xc50,'ENV 1 attack hold?'], [0xc60,'LFO 2 rate'],
 ]);
 
 export const matrixNote = 'Partial saved amounts on a relative scale. Desktop labels are inferred. A stored value does not establish an active route.';
-export function savedAmounts(view: DataView) {
+export function savedAmounts(view: DataView, warnings: string[] = []) {
   const amounts: {offset: number; source: string; destination: string; raw: number; amount: number}[] = [];
-  function read(offset: number, destination: string) {
-    const raw = view.getInt16(offset, true);
-    if (raw) amounts.push({offset, source: sources[(offset % 16) / 2]!, destination, raw, amount: raw / 4096});
+  for (let row = 0x960; row < 0xce0; row += 16) {
+    const destination = rows.get(row);
+    sources.forEach((source, column) => {
+      const offset = row + column * 2;
+      const raw = view.getInt16(offset, true);
+      if (!raw) return;
+      if (destination) amounts.push({offset, source, destination, raw, amount: raw / 4096});
+      else warnings.push(`Unmapped word in the modulation table at 0x${offset.toString(16).toUpperCase()} (raw ${raw}).`);
+    });
   }
-  for (const [offset, dest] of rows) sources.forEach((_, column) => read(offset + column * 2, dest));
   return amounts;
 }

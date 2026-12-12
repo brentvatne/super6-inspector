@@ -56,14 +56,15 @@ export function lamp(x:number,y:number,on:boolean|null,r=5.6) {
     ${on===null?'<path d="M-3 0H3" stroke="#ebeef1" stroke-width="1.6"/>':on?`<g class="lit"><circle r="${r}" fill="url(#burn)" stroke="#ad2f1d" stroke-width=".9"/><circle r="${r*3.1}" fill="url(#aura)"/><circle r="${r*.35}" fill="#ffbf73"/></g>`:''}</g>`;
 }
 
-export function knob(angle:number|null, dark=false, encoder=false) {
+const estimateMark = '<path d="M-5 -2q2.5 -2 5 0t5 0M-5 2q2.5 -2 5 0t5 0" fill="none" stroke="#9d3714" stroke-width="1.9" stroke-linecap="round"/>';
+export function knob(angle:number|null, dark=false, encoder=false, estimate=false) {
   return `${occlusion(-6,8,43,39)}
   <circle cy="3" r="27" fill="#262b30" opacity=".8"/>
   <circle r="27" fill="url(#rim)" stroke="#59616a"/>
   <use href="#knurl"/>
   <circle cy="-2" r="23.8" fill="url(#${dark?'shade':'disc'})" stroke="${dark?'#252b31':'#9da8b0'}" stroke-width="1.4"/>
   <path d="M-21 -11Q-7 -35 17 -17" fill="none" stroke="#fff" stroke-opacity=".52" stroke-width="1.4"/>
-  ${angle===null ? (encoder?'':unknown()) : `<path d="M0 -25V-11" ${moving('knob',angle)} stroke="${dark?'white':'#23292f'}" stroke-width="3.5" stroke-linecap="round"/>`}`;
+  ${angle===null ? (encoder?'':unknown()) : `<path d="M0 -25V-11" ${moving('knob',angle)} stroke="${dark?'white':'#23292f'}" stroke-width="3.5" stroke-linecap="round"/>${estimate?estimateMark:''}`}`;
 }
 const unknown = () => '<g class="unknown"><circle r="8.5" fill="#555e66"/><path d="M-4 0H4" stroke="#eff3f5" stroke-width="2"/></g>';
 export function fader(level:number|null, dark:boolean, estimate=false) {
@@ -75,7 +76,7 @@ export function fader(level:number|null, dark:boolean, estimate=false) {
     <rect x="-22.5" y="-13" width="45" height="26" rx="2" fill="url(#${dark?'darkcap':'cap'})" stroke="${dark?'#3b444c':'#818b93'}" stroke-width=".9"/>
     <path d="M-21 -12H21 M-21 4H21" stroke="white" stroke-opacity=".65"/>
     <path d="M-22 0H-9M9 0H22" stroke="${dark?'#f5f9fc':'#28313a'}" stroke-linecap="round" stroke-width="3.5"/>
-    ${estimate?'<path d="M-5 -2q2.5 -2 5 0t5 0M-5 2q2.5 -2 5 0t5 0" fill="none" stroke="#9d3714" stroke-width="1.9" stroke-linecap="round"/>':''}</g>`}`;
+    ${estimate?estimateMark:''}</g>`}`;
 }
 
 export function lever(position:number|null) {

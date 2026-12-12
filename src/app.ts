@@ -175,7 +175,7 @@ function panelView(p: Patch) {
   </div>`;
 }
 function modulationView(p:Patch) {
-  if(!p.amounts.length) return '<div class="no-routes">No modulation routes found</div>';
+  if(!p.amounts.length) return '<div class="no-routes">No decoded modulation amounts</div>';
   const rows=p.amounts.map((a,index)=>`<tr data-route="${index}" class="${index===panel.route?'selected':''}">
     <td><button data-action="show-route:${index}" aria-label="Show ${a.source} to ${a.destination} on panel">${a.source}</button></td>
     <td>${a.destination}</td><td class="mono">${a.raw>0?'+':''}${a.amount.toFixed(2)}</td>
@@ -189,7 +189,7 @@ function tableView(p: Patch) {
     const d=v.definition;
     return `<tr data-parameter="${d.id}" class="${selectedParameter===d.id?'selected':''}">
       <td><button data-detail="${d.id}" aria-pressed="${selectedParameter===d.id}">${d.name}</button></td>
-      <td>${v.text}</td><td class="mono">${v.raw??'—'}</td><td class="mono">${d.offset===undefined?'—':hex(d.offset)}</td></tr>`;
+      <td>${v.text}</td><td class="mono">${v.raw??'—'}</td><td class="mono">${v.raw===null?'—':hex(d.offset)}</td></tr>`;
   };
   return `<div class="readings">
     <div class="table-wrap"><table><thead><tr><th>Parameter</th><th>Value</th><th>Raw</th><th>Offset</th></tr></thead>
@@ -206,17 +206,19 @@ function reading(v:Value) {
     <p class="muted">${mapping}${v.normalized!==null?' · Relative scale 0–10':''}</p>
     <p>${d.note}</p>
     ${v.raw===null?'':`<dl><dt>Raw</dt><dd>${v.raw}</dd><dt>Offset</dt><dd>${hex(d.offset!)}</dd>
-    ${v.mirror===undefined?'':`<dt>Shared word</dt><dd>${v.mirror} at ${hex(d.mirror!)}</dd>`}</dl>`}
+    ${v.mirror===undefined?'':`<dt>Other word</dt><dd>${v.mirror} at ${hex(d.mirror!)}</dd>`}
+    ${v.copy===undefined?'':`<dt>Copy</dt><dd>${v.copy} at ${hex(d.copy!)}</dd>`}</dl>`}
     <a href="${referenceURL}" target="_blank" rel="noreferrer">Mapping evidence ↗</a>`;
 }
 function comparisonView(p: Patch) {
   const target=model.target;
   if (!target) return '<div class="empty-small">Load another patch to compare its parameters and stored waveforms.</div>';
   const q=target.patch;
+  const rawLabel=(v:Value)=>v.raw===null?'':`<small>raw ${v.raw}</small>`;
   const label=target.init?titleOf(target):[target.pack,location(target.patch),titleOf(target)].join(' · ');
   return `<div class="compare-picker"><label for="compare-with">Compare with</label><button id="compare-with" aria-haspopup="dialog">
     <span>${esc(label)}</span><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="6"/><path d="M13 13L18 18"/></svg>
-    </button></div><p class="muted">${compare(p,q).length} mapped values differ · ${byteDifferences(p,q).toLocaleString()} bytes differ across the whole file, including unmapped data.</p><div class="legend"><span>● ${esc(titleOf(model.current!))}</span><span>┄ ${esc(titleOf(model.target!))}</span></div><div class="wave-pair compare-waves"><div><h2>DDS 1</h2>${waveGraph(p.waves[0], 'DDS 1 waveform comparison', q.waves[0])}</div><div><h2>LFO 1</h2>${waveGraph(p.waves[1], 'LFO 1 waveform comparison', q.waves[1])}</div></div><div class="table-wrap"><table><thead><tr><th>Parameter</th><th>${esc(titleOf(model.current!))}</th><th>${esc(titleOf(model.target!))}</th></tr></thead><tbody>${compare(p,q).map(({left,right}) => `<tr><td>${left.definition.group} / ${left.definition.name}</td><td>${left.text}<small>raw ${left.raw}</small></td><td>${right.text}<small>raw ${right.raw}</small></td></tr>`).join('') || '<tr><td colspan="3">No mapped parameter differences. Unmapped bytes may still differ.</td></tr>'}</tbody></table></div>`;
+    </button></div><p class="muted">${compare(p,q).length} mapped values differ · ${byteDifferences(p,q).toLocaleString()} bytes differ across the whole file, including unmapped data.</p><div class="legend"><span>● ${esc(titleOf(model.current!))}</span><span>┄ ${esc(titleOf(model.target!))}</span></div><div class="wave-pair compare-waves"><div><h2>DDS 1</h2>${waveGraph(p.waves[0], 'DDS 1 waveform comparison', q.waves[0])}</div><div><h2>LFO 1</h2>${waveGraph(p.waves[1], 'LFO 1 waveform comparison', q.waves[1])}</div></div><div class="table-wrap"><table><thead><tr><th>Parameter</th><th>${esc(titleOf(model.current!))}</th><th>${esc(titleOf(model.target!))}</th></tr></thead><tbody>${compare(p,q).map(({left,right}) => `<tr><td>${left.definition.group} / ${left.definition.name}</td><td>${left.text}${rawLabel(left)}</td><td>${right.text}${rawLabel(right)}</td></tr>`).join('') || '<tr><td colspan="3">No mapped parameter differences. Unmapped bytes may still differ.</td></tr>'}</tbody></table></div>`;
 }
 function bytesView(p: Patch) {
   const start = bytePage * 256, end = Math.min(start + 256, p.bytes.length);

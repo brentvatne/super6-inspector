@@ -43,7 +43,7 @@ const routeTargets:Record<string,string> = {
   'DDS 2 tune':'dds2.tune','Delay level':'delay.level','ENV 1 attack':'env1.attack','ENV 1 sustain':'env1.sustain',
   'ENV 1 release':'env1.release','ENV 2 attack':'env2.attack','ENV 2 sustain':'env2.sustain','Filter cutoff':'filter.cutoff',
   'Filter envelope amount':'filter.env','Filter LFO 1 amount':'filter.lfo','Filter DDS 2 amount':'filter.dds2',
-  'VCA LFO 1 amount':'amp.lfo','LFO 2 rate':'lfo2.rate',
+  'VCA LFO 1 amount':'amp.lfo','LFO 2 rate':'lfo2.rate','PW / detune':'dds1.detune','Oscillator mix':'mix.balance',
 };
 export const targetOf = (destination:string) => routeTargets[destination];
 
@@ -143,11 +143,12 @@ export function panelControls(p:PanelData,state:PanelState) {
   const meter=route && state.showAmount!==false ? amountLights(route.raw) : undefined;
   let overlay='', controls='', focus='';
   const params=new Map(p.values.map(v=>[v.definition.id,v]));
-  const raw=(id:string)=>params.get(id)?.confidence==='inferred'?params.get(id)!.raw:null;
+  const setting=(id:string)=>params.get(id)?.code??null;
+  const split=params.get('mix.split');
+  if(!manual && split && setting('dds2.mode')===1 && setting('dds2.range')) params.set('mix.balance',split);
   const level=(id:string)=>{
     const v=params.get(id);
-    if(v?.definition.kind==='candidate' && v.raw!==null && v.raw<=32767) return v.raw/32767;
-    return v?.normalized??null;
+    return v?.estimate??v?.normalized??null;
   };
   function part(id:string,x:number,y:number,w:number,h:number,art:string,action?:string) {
     const v=params.get(id);
@@ -159,7 +160,7 @@ export function panelControls(p:PanelData,state:PanelState) {
     const glow = active || secondary ? `<rect x="${1-w/2}" y="${-h/2}" width="${w-2}" height="${h}" rx="6" fill="#ff6726" fill-opacity=".16" stroke="#ff6328" stroke-width="3"/>`:'';
     const dot = routed && !active ? lamp(0,-h/2+4,true,4):'';
     const label = secondary || (v && !manual ? name+' · '+v.text : name);
-    const act = secondary && id!=='manual' ? 'shift:'+id : routed ? 'target:'+id : action??(v?'detail:'+id:'');
+    const act = secondary && id!=='manual' ? 'shift:'+id : routed ? 'target:'+id : action??(v?'detail:'+v.definition.id:'');
     const node=button(x,y,w,h,label,act,glow+art+dot,id);
     if (secondary || active || routed || id==='shift' || id==='assign' || id==='amount') focus+=node;
     else controls+=node;
@@ -175,46 +176,49 @@ export function panelControls(p:PanelData,state:PanelState) {
       if(label) overlay+=badge(x,y+(position!>.5?31:-31),label,false,46);
     }
     else if(values && v) {
-      const reading=v.mirror!==undefined?'Conflict':v.raw===null?'N/A':v.definition.kind==='candidate'?'~'+v.raw:v.definition.kind==='enum' && v.confidence==='inferred'?v.text:String(v.raw);
+      const reading=v.estimate!==undefined?'~'+(v.mirror??v.raw):v.mirror!==undefined?'Conflict':v.raw===null?'N/A':
+        v.definition.kind==='candidate'?'?':v.code!==undefined?v.text.replace(/ octaves?$/, ' oct'):String(v.raw);
       const pos=level(id);
       const dy=h>100 ? (pos===null?0:pos>.5?31:-31) : h/2-6;
-      overlay+=badge(x,y+dy,reading,v.confidence==='unknown',h>100?46:75);
+      overlay+=badge(x,y+dy,reading,v.confidence==='unknown',h>100?46:Math.min(w+6,75));
     }
   }
   for(const [id,x,y,init] of sliders) {
-    const estimate=!manual && params.get(id)?.definition.kind==='candidate';
+    const estimate=!manual && params.get(id)?.estimate!==undefined;
     const position=resting?0:manual?init:level(id);
     part(id,x,y,49,136,fader(position,['dds.cross','filter.cutoff','voice.glide'].includes(id),estimate));
   }
   for(const [id,x,y,init] of switches) {
-    const code=raw(id);
+    const code=setting(id);
     part(id,x,y,40,62,lever(resting?-1:manual?init:code===null?null:code-1));
   }
   for(const [id,x,y,init] of rotaries) {
-    const code=raw(id), n=level(id);
+    const code=setting(id), n=level(id);
     let angle=n===null?null:300*n-150;
-    if(code!==null && id==='dds1.wave') angle=code<=16?75:angles[code-17]??null;
+    if(code!==null && id==='dds1.wave') angle=code<=16 || code>21?75:angles[code-17]??null;
     else if(code!==null && (id.endsWith('.wave') || id.endsWith('.range'))) angle=angles[code]??null;
     const minimum=id.endsWith('.wave') || id.endsWith('.range') ? angles[0]! : -150;
-    part(id,x,y,70,70,knob(resting?minimum:manual?init:angle,id==='master'||id==='arp.tempo'));
+    part(id,x,y,70,70,knob(resting?minimum:manual?init:angle,id==='master'||id==='arp.tempo',false,!manual && params.get(id)?.estimate!==undefined));
   }
   const stack=(n:number,lit:number,x:number,step=16.7)=>repeat(n,i=>lamp(x,(i-(n-1)/2)*step,lit<0&&!manual?null:lit===i,5.1));
   const defaultOn=manual?true:null, defaultOff=manual?false:null;
-  part('lfo2.mode',122,733,46,66,key([defaultOn,defaultOn]));
-  part('lfo2.dds',383,733,46,66,key([defaultOn,defaultOn]));
+  const toggle=(id:string,init=false)=>manual?init:setting(id)===null?null:setting(id)===1;
+  const trigger=setting('lfo2.mode'), dds=setting('lfo2.dds'), range=setting('arp.range');
+  part('lfo2.mode',122,733,46,66,key(manual || trigger===null?[defaultOn,defaultOn]:trigger===0?[false,false]:[true,null]));
+  part('lfo2.dds',383,733,46,66,key(manual || dds===null?[defaultOn,defaultOn]:[dds!==2,dds!==0]));
   part('lfo2.vcf',439,733,46,66,key([defaultOn]));
   part('lfo2.vca',497,733,46,66,key([defaultOn]));
-  part('arp.sync',676,733,46,66,key([defaultOff]));
-  part('arp.range',735,733,46,66,key([])+stack(4,manual?3:-1,34));
-  part('arp.mode',821,733,46,66,key([])+stack(5,manual?0:-1,35));
-  part('arp.on',926,733,46,66,key([raw('arp.on')===1]));
+  part('arp.sync',676,733,46,66,key([toggle('arp.sync')]));
+  part('arp.range',735,733,46,66,key([])+stack(4,manual?3:range===null?-1:3-range/12,34));
+  part('arp.mode',821,733,46,66,key([])+stack(5,manual?0:setting('arp.mode')??-1,35));
+  part('arp.on',926,733,46,66,key([toggle('arp.on')]));
   part('arp.hold',985,733,46,66,key([defaultOff],true));
   part('arp.record',1044,733,46,66,key([defaultOff])+stack(5,-1,35));
-  const chorus=raw('chorus.mode');
+  const chorus=setting('chorus.mode');
   part('chorus.mode',1450,733,46,66,key(manual?[false,false]:chorus===null?[null,null]:[!!(chorus&1),!!(chorus&2)]));
   part('manual',122,893,46,66,key([manual]),shifted?'init':'manual');
-  part('voice.mode',214,893,46,66,key([])+stack(5,manual?3:[3,0,1,2,4][raw('voice.mode')??-1]??-1,34));
-  part('voice.binaural',327,893,46,66,key([manual || raw('voice.binaural')===1]));
+  part('voice.mode',214,893,46,66,key([])+stack(5,manual?3:[3,0,1,2,4][setting('voice.mode')??-1]??-1,34));
+  part('voice.binaural',327,893,46,66,key([toggle('voice.binaural',true)]));
   part('amount',439,893,72,72,knob(null,false,true),route?'amount':mod?'':'mode:mod');
   part('assign',521,893,46,66,key([mod]),'mode:mod');
   keys.forEach((label,i)=>{

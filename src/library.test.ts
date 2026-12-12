@@ -15,6 +15,13 @@ test.skipIf(!inputs.length)('built-in files round trip through the browser manif
     const input = inputs.find(f => f.pack === entry.pack && f.path === entry.path)!;
     expect(Buffer.from(entry.patch.bytes).equals(Buffer.from(await input.read()))).toBe(true);
     expect(entry.patch.warnings).toEqual([]);
+    const view=new DataView(entry.patch.bytes.buffer);
+    const cells=[];
+    for(let offset=0x960;offset<0xce0;offset+=2) {
+      const raw=view.getInt16(offset,true);
+      if(raw) cells.push({offset,raw});
+    }
+    expect(entry.patch.amounts.map(({offset,raw})=>({offset,raw}))).toEqual(cells);
   }
 });
 

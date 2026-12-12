@@ -1,6 +1,7 @@
 import {expect,test} from 'bun:test';
 import {catalog} from '../scripts/catalog.ts';
 import {Library} from './library.ts';
+import {parsePatch} from './patch.ts';
 import {amountLights, selectRoute, moveRoute, panelSvg, setup, startPanel, targetOf} from './panel.ts';
 import {travel} from './motion.ts';
 
@@ -34,6 +35,7 @@ test('Desktop manual page 87 shows full positive and half negative on the keys',
   expect(lit(-1)).toEqual([7]);
 });
 const inputs=await catalog();
+const part=(svg:string,id:string)=>svg.split(`data-part="${id}"`)[1]!.split('data-part=')[0]!;
 test.skipIf(!inputs.some(i=>i.init))('INIT manual positions and stored numbers are independent', async()=>{
   const library=new Library();
   await library.add(inputs.filter(i=>i.init));
@@ -46,12 +48,16 @@ test.skipIf(!inputs.some(i=>i.init))('INIT manual positions and stored numbers a
   expect(pose(true)).not.toContain('22937');
   expect(pose(true)).toContain('Max');
   const saved=panelSvg(p,{...startPanel(),manual:false,values:true});
-  const delay=saved.split('data-part="lfo1.delay"')[1]!.split('data-part=')[0];
+  const delay=part(saved,'lfo1.delay');
   expect(delay).toContain('Candidate 0');
   expect(delay).toContain('data-mechanism="fader" data-position="50"');
   expect(saved).toContain('22937');
   expect(saved).toContain('opacity=".23"');
-  expect(saved).toContain('N/A');
+  expect(part(saved,'filter.hpf')).toContain('High-pass mode · Off');
+  expect(part(saved,'lfo2.mode')).toContain('Trigger · Triggered');
+  expect(part(saved,'lfo2.mode')).toContain('class="lit"');
+  expect(part(saved,'lfo2.mode')).toContain('M-3 0H3');
+  expect(part(saved,'lfo2.delay')).toContain('data-position="-150"');
   const shifted=panelSvg(p,{...startPanel(),mode:'shift',manual:false,values:true});
   expect(shifted).toContain('Attack hold');
   expect(shifted).toContain('>22937</text>');
@@ -59,6 +65,27 @@ test.skipIf(!inputs.some(i=>i.init))('INIT manual positions and stored numbers a
   const labelsOnly=panelSvg(p,{...startPanel(),mode:'shift',manual:false});
   expect(positions(shifted)).toEqual(positions(labelsOnly));
   expect(panelSvg(p,{...startPanel(),mode:'mod'})).not.toContain('stroke="#ff7138"');
+});
+
+test.skipIf(!inputs.length)('stored switch codes use physical positions and leave unsupported states blank',async()=>{
+  const b=new Uint8Array(await inputs[0]!.read());
+  const render=()=>panelSvg(parsePatch(b),{...startPanel(),manual:false,values:true});
+  b.set([0,1],0x8fa); b.set([1,1],0x8d6); b.set([1,0],0x8d8); b.set([0,1],0x8fe);
+  b[0x8f2]=0; b[0x8f4]=1; b[0x8cd]=1; b[0x8c7]=1; b[0x8c0]=41;
+  const saved=render();
+  expect(part(saved,'filter.hpf')).toContain('data-position="1"');
+  expect(part(saved,'dds.target')).toContain('data-position="0"');
+  expect(part(saved,'dds.pwmSource')).toContain('data-position="-1"');
+  expect(part(saved,'dds1.wave')).toContain('data-position="75"');
+  expect(part(saved,'mix.balance')).toContain('data-action="detail:mix.split"');
+  expect(part(saved,'lfo2.dds').match(/class="lit"/g)).toHaveLength(1);
+  expect(part(saved,'lfo2.mode')).not.toContain('class="lit"');
+  b[0x8fa]=1; b[0x8fe]=1; b[0x8f4]=0; b[0x8cd]=0;
+  const unknown=render();
+  expect(part(unknown,'filter.hpf')).not.toContain('data-position=');
+  expect(part(unknown,'lfo2.dds').match(/M-3 0H3/g)).toHaveLength(2);
+  expect(part(unknown,'lfo2.mode').match(/M-3 0H3/g)).toHaveLength(2);
+  expect(part(unknown,'mix.balance')).toContain('data-action="detail:mix.balance"');
 });
 
 test.skipIf(!inputs.some(i=>i.pack==='Factory'))('bank keys, patch keys and modulation sources navigate saved patches',async()=>{
@@ -83,6 +110,7 @@ test.skipIf(!inputs.some(i=>i.pack==='Factory'))('bank keys, patch keys and modu
   expect(selectRoute(patch,2,'source','Pedal/CV')).toBe(4);
   expect(selectRoute(patch,2,'source','Note number')).toBe(3);
   for (const name of new Set(library.entries.flatMap(e=>e.patch.amounts.map(a=>a.destination)))) {
-    expect(svg).toContain(`data-part="${targetOf(name)}"`);
+    if(name==='ENV 1 attack hold?') expect(targetOf(name)).toBeUndefined();
+    else expect(svg).toContain(`data-part="${targetOf(name)}"`);
   }
 });

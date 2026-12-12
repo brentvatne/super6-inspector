@@ -2,7 +2,7 @@
 
 A browser patch visualizer for UDO Super 6 `.s6` files. Browse patches, inspect stored waveforms and envelopes, compare values, and examine the original bytes. Everything runs locally. No MIDI connection or file upload.
 
-The browser and command line share the same TypeScript reader and library. Open a file or folder on desktop or mobile. With no patches, the panel shows **INIT Setup**, a guide to the hardware positions in Manual mode. A local build with a configured **INIT File** opens on that patch instead. See [format evidence](docs/FORMAT.md) for limits.
+The browser and command line share the same TypeScript reader and library. Open a file or folder on desktop or mobile. With no patches, the panel shows **INIT Setup**, a guide to the hardware positions in Manual mode. A local build with a configured **INIT File** opens on that patch instead. The [control inventory](docs/COVERAGE.md) lists what the reader can infer and what remains unknown.
 
 ```sh
 # Install development dependencies.
@@ -37,7 +37,8 @@ Use `⌘K` or `Ctrl+K` for commands, including file and folder imports. Press `?
 - In List → Compare, click the comparison patch to search all packs. Choosing a result leaves the main patch and its filters in place. Comparison uses exact raw values, overlays stored waves and counts differing bytes, including unmapped regions.
 - Export JSON, Markdown or the unchanged original `.s6` file.
 - The reader accepts revisions 2–5 at 36,224 bytes and 7–8 at 36,416 bytes.
-- Levels use a relative 0–10 scale. DDS 2 tune and LFO 2 rate show raw values. Envelope shapes are schematic. Saved modulation amounts have partial coverage and may be inactive.
+- Levels use a relative 0–10 scale. An ≈ marks a separate estimate of knob or fader travel. DDS 2 tune, LFO 2 rate and VCF bend show raw values.
+- Envelope shapes are schematic. Saved modulation amounts may be inactive. See the [format evidence](docs/FORMAT.md) for offsets and limits.
 - Identical file contents are loaded once. The first import supplies the displayed name and bank. Folder imports preserve bank paths; individual file imports cannot recover the enclosing bank.
 - The browser saves imported files in IndexedDB and restores them on your next visit. Use **Forget saved patches** in Commands to clear those copies. Keep your originals in case the browser clears site data.
 - There is no editing, audio synthesis or hardware verification.
@@ -51,8 +52,22 @@ Use `⌘K` or `Ctrl+K` for commands, including file and folder imports. Press `?
 ```sh
 # Print decoded values and provenance as JSON. Reads files without changing them.
 bun analyze ../patch_banks/e1/p2_Sporty_Bass_MJ.s6
+```
+
+Each parameter includes its `kind`, stored `raw` value, displayed `value`, confidence and evidence. An optional `estimatedPosition` runs from 0 to 1. Conflicting words stay separate.
+
+```sh
+# Find matching patches in the configured library.
 bun analyze --list sporty
+```
+
+```sh
+# Print the manual setup and the saved INIT file.
 bun analyze --init
+```
+
+```sh
+# Compare mapped values with the saved INIT file.
 bun analyze --compare ../patch_banks/e1/p2_Sporty_Bass_MJ.s6
 ```
 
@@ -85,7 +100,7 @@ The public build uses original text and scale drawings based on the [Desktop har
 
 The build reads `patch-sources.local.json`, an array of sources with `id`, display `name` and a file or folder `path` relative to that configuration. Set `init` to true for the INIT file and place the Desktop manual crop at `public/desktop-init.png`. Without a configuration, the build includes `../patch_banks` if present and otherwise starts empty.
 
-The factory tests run when `../patch_banks` exists. They check all 64 files and compare 66 continuous readings, 36 enumeration readings and 16 modulation amounts against three published screenshots. These references were also used to infer the mappings: agreement is a regression check, not independent hardware validation. See [validation](docs/VALIDATION.md) and [patch/firmware research](docs/RESEARCH.md).
+The factory tests run when `../patch_banks` exists. They check all 64 files and compare 66 continuous readings, 36 enumeration readings and 16 modulation amounts against three published screenshots. A fourth readout covers seven settings in Canada. The references guided the mappings, so these checks measure regressions. See [validation](docs/VALIDATION.md) and [patch research](docs/RESEARCH.md).
 
 Add mappings in `src/schema.ts` only when supported by evidence. Preserve unresolved values, document provenance, and test independently observed readings. `src/patch.ts` reads files, `src/library.ts` handles selection and filtering, and `src/desktop.ts` describes the Desktop panel and modulation rows. Keep browser rendering and file pickers in `src/app.ts`.
 

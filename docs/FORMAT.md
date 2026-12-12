@@ -1,6 +1,6 @@
 # Super 6 patch format evidence
 
-The local library covers 151 distinct files. Header revisions 2, 3, 4 and 5 use 36,224 bytes. Revisions 7 and 8 use 36,416. The reader requires the observed revision and length pair, declared length, stride, signature and six internal block headers. Parameter names and conversions are inferred. Hardware validation is still open.
+See the [Desktop control inventory](COVERAGE.md) for unsupported settings, confidence and suggested hardware checks. Header revisions 2, 3, 4 and 5 use 36,224 bytes. Revisions 7 and 8 use 36,416. The reader requires the observed revision and length pair, declared length, stride, signature and six internal block headers. Parameter names and conversions are inferred from 151 files. Hardware validation is still open.
 
 ## Sources
 
@@ -10,6 +10,8 @@ The primary evidence is MOOGelPackung's [patch decoding thread](https://forum.ud
 - [Starburst Keys readout](https://europe1.discourse-cdn.com/flex017/uploads/udo_audio/original/1X/53b93dc4092d8947328f3007b3e42a14cf4ef197.png)
 - [Crickets readout](https://europe1.discourse-cdn.com/flex017/uploads/udo_audio/original/1X/e5e835439d4ea899c1376d454f4855143b900ecc.gif)
 - [Factory overview](https://europe1.discourse-cdn.com/flex017/uploads/udo_audio/original/1X/0284b270c323c91b446678d040537fe2149c643a.png)
+
+The [Sunny Synths example on page 36](https://www.sunnysynths.com/_files/ugd/48bb89_d281bad50bfa47c29404b533fe1a98a8.pdf?index=true#page=36) shows `e1/p3_Canada_MJ.s6`. The local copy agrees on wave slot C, DDS 2 mode and tune, HPF Fix, ENV 1 source, low-pass cutoff and resonance. The displayed mix and fixed cutoff are zero. The local file stores 16544 and 17367 respectively. This comparison supports the mode labels only for matching settings.
 
 [WebPatcher](https://github.com/trondolsen/js-webpatcher) exposes MIDI controls rather than this file reader. [Sunny Synths](https://www.sunnysynths.com/_files/ugd/48bb89_03bdc8e29b0a4ea3a4ba4d8bac4b0aa4.pdf) offers a commercial editor with file-loading support; no reusable decoder source was found. [SynthyCraft Patch Studio](https://synthycraft.gumroad.com/l/super6patchstudio) explicitly says its disk features move whole files without decoding their parameters. UDO has [offered to email the patch structure](https://forum.udo-audio.com/t/super-6-editor/813?page=2); obtaining that structure would be the most direct way to expand coverage.
 
@@ -28,7 +30,7 @@ All offsets below are absolute, zero-based bytes. Multibyte values are little-en
 | `0x4B60` | 544 | Shared state region; only a few fields mapped |
 | `0x4D80` | 8,192 | Stored DDS 1 cycle: 4,096 signed 16-bit samples |
 | `0x6D80` | 8,192 | Stored LFO 1 cycle: 4,096 signed 16-bit samples |
-| `0x8D80` | 192 | Uninterpreted extension in revisions 7 and 8 |
+| `0x8D80` | 192 | Uninterpreted extension in revisions 7 and 8, zero in all 16 samples |
 
 Internal block headers occur at 96, 3,296, 6,496, 9,696, 12,896 and 16,096. Internal revision values can differ from the top-level revision. Blocks contain differing state: their semantics and transformations are unresolved. The reader does not assume all six copies agree. Checksums, if present, are not understood or validated. Original bytes are preserved without rewriting any field.
 
@@ -61,11 +63,16 @@ The remaining levels use the same relative scale with field-specific maxima. A v
 | PW / detune | `0x92C` | 32767 | Half-range pulse width and Super spread cross-checks |
 | Cross mod | `0x134` | 32767 | Fixed destination B, pedal and bend coefficients |
 | Filter DDS 2 | `0x13C` | 32767 | Reference route and three coefficient rows |
-| VCA level | `0x912` | 32767 | Inferred from the gain baseline, with 13 exceptions in 151 files. See [cross-checks](RESEARCH.md#cross-checks) |
+| VCA level | `0x912` | 32767 | Voice mode, drive and HPF tracking explain both gain words in all 146 files above revision 2 |
 | VCA LFO 1 | `0x108` | 12287 | Editor maximum and two coefficient rows |
-| Delay feedback | `0x92A` | 32767 | Only interpreted when equal to `0x4B84` |
+| Delay feedback | `0x92A` | 32767 | Only normalized when equal to `0x4B84`. If the first is zero and both shared words agree, the panel estimates from `0x4B84` and `0x4C84` |
+| X-Fade split point | `0x4B94` | 32767 | MIX controls the split only in DDS 2 X-Fade mode |
+| HPF fixed cutoff | `0x930` | 32767 | Revision 4 onward, applicable only in Fix mode |
+| LFO 2 pitch depth | `0x902` | 32767 | Cubic response at `0x5C0` and `0x5C2` gated by the DDS destination |
+| LFO 2 VCF depth | `0x932` | 32767 | Revision 4 onward. Revisions 2 and 3 expose only the raw coefficient at `0x5C4` |
+| Drift | `0x92E` | 32767 | Only normalized when the expected cubic response agrees with `0x106` |
 
-DDS 2 tune (`0x914`) and LFO 2 rate (`0x124`) report unsigned 16-bit values without normalization. See [cross-checks](RESEARCH.md#cross-checks) for the supporting data.
+DDS 2 tune (`0x914`), LFO 2 rate (`0x124`) and the filter bend coefficient (`0x3C4`) report unsigned 16-bit values without normalization. Pitch range, LFO 1 rate, L/R phase, cross modulation and delay time can depend on other settings. The [cross-checks](RESEARCH.md#cross-checks) explain the [schema's](../src/schema.ts) position estimates, including three squared responses. An estimate never replaces a stored number.
 
 The conversion is neither a time/frequency calibration nor proof of a linear panel-control position.
 
@@ -75,25 +82,47 @@ These are byte reads. Only the labels below are interpreted; other codes stay un
 
 | Parameter | Offset | Codes |
 |---|---|---|
-| DDS 1 wave selector | `0x08C0` | 1–16=panel slots 1–8 and A–H, 17=Sine, 18=Saw, 19=Square, 20=Triangle |
+| DDS 1 wave selector | `0x08C0` | 1–16=panel slots 1–8 and A–H, 17=Sine, 18=Saw, 19=Square, 20=Triangle, 41/46/47=Wave 25/30/31 |
 | DDS 1 Super mode | `0x08C1` | 0=Off, 1=Half, 2=On |
 | DDS 1 range | `0x08CC` | 0=64′, 1=32′, 2=16′, 3=8′, 4=4′, 5=2′ |
 | DDS 2 range | `0x08CD` | 0=LFO, 1=32′, 2=16′, 3=8′, 4=4′, 5=2′ |
 | DDS 2 wave | `0x08C6` | 0=Sine, 1=Saw, 2=Square, 3=Triangle, 4=Noise, 5=Pulse |
+| DDS 2 mode | `0x08C7` | 0=Normal, 1=X-Fade, 2=Sync. Range 0 changes 1 to Sub osc and 2 to Audio in |
 | ENV 1 mode | `0x08E1` | 0=Normal, 1=Inverted, 2=Loop |
+| Envelope keytrack | `0x08E2` | 0=Off, 1=Half, 2=On |
 | Filter drive | `0x8DB` | 0=Off, 1=1, 2=2 |
 | VCA dynamics | `0x8DF` | 0=Off, 1=Half, 2=On |
+| VCA source | `0x8E0` | 0=ENV 2, 1=Gate, 2=Gate + release |
 | Filter keytracking | `0x8DE` | 0=Off, 1=Half, 2=On |
 | LFO 1 waveform | `0x8F5` | 0=Triangle, 1=Square, 2=Random, 3=Saw, 4=HF, 5=HF TRK |
 | Chorus | `0x4B62` | 0=Off, 1=I, 2=II, 3=I + II |
 | Voice assignment | `0x08F8` | 0=Poly 1, 1=Solo, 2=Legato, 3=Unison, 4=Poly 2 |
 | Binaural | `0x4B60` | 0=Off, 1=On |
+| Unison size | `0x4B61` | 1=6 voices, 2=Octave, 3=Octave + fifth, 4=Major chord. Code 0 unconfirmed |
+| Octave | `0x08E3` | 0–4=−2 to +2. No +2 sample |
+| Clock sync | `0x08E8` | 0=Off, 1=On. Read first block only |
+| Arp range | `0x08EA` | 0, 12, 24, 36=1 to 4 octaves |
+| Arp mode | `0x08EC` | 0=Up, 1=Down, 2=Up + down, 3=Random, 4=Sequence |
 | Arpeggiator | `0x08ED` | 0=Off, 1=On |
+
+The remaining selectors combine **two bytes in file order**. For example, `00 01` gives raw 256. Unknown combinations have no selected position.
+
+| Setting | First byte at | `00 00` | `01 00` | `00 01` | `01 01` |
+|---|---|---|---|---|---|
+| HPF | `0x8FA` | Off | Fix | Track | — |
+| DDS modulator destination | `0x8D6` | — | DDS 1 | DDS 2 | Both |
+| PWM / SWM source | `0x8D8` | — | LFO 1 | ENV 1 | Both |
+| Filter envelope source | `0x8DC` | — | ENV 1 | ENV 2 | Both |
+| Bend destination | `0x8FC` | Both | DDS 2 | DDS 1 | — |
+| LFO 2 DDS destination | `0x8FE` | Both | DDS 2 | DDS 1 | — |
+| LFO 2 trigger | `0x8F2` | Always on | Triggered | Always on | Triggered |
+
+LFO 2 trigger also requires the byte at `0x8F4` to be the inverse of the first flag. The middle byte is preserved for comparisons. It may distinguish MW from MW + AT.
 
 The three detailed references agree on all 36 enumeration readings. Additional labels use the factory overview, embedded cycles and switch order in the [UDO manual](https://files.kraftmusic.com/media/ownersmanual/UDO_Audio_Super_6_Owners_Manual_v14.pdf). The MIDI CC numbers and values are separate from file offsets and codes. Excluding its two highlighted edited cells leaves 62 patches: arpeggiator agrees on 62/62, voice assignment and binaural on 60/62 each, and chorus on 55/62. Older factory revisions or errors in that decoder could explain discrepancies; the cause is not established. `scripts/infer.py` contains the overview transcription and candidate-offset comparison. The [broader corpus research](RESEARCH.md) records the two DDS 1 mappings and remaining hypotheses.
 
 ## Unresolved
 
-High-pass mode remains unmapped. ENV 1 hold (`0x116`) and LFO 1 delay (`0x11C`) expose candidate words only. Neither drives a panel position. Both carry unknown confidence in exports. Unknown codes and conflicting delay feedback words also remain unresolved. The registry covers a subset of panel controls.
+Six candidates carry unknown confidence. The proposed LFO 1 and 2 delays (`0x11C`, `0x126`) and LFO 1 pitch depth (`0x90A`) provide approximate travel. ENV 1 attack hold (`0x116`), LFO 1 mode flags (`0x8D2–3`) and swing (one byte at `0x8EB`) have no assigned position. See the [inventory](COVERAGE.md) for the other gaps.
 
 The reader shows nonzero [saved modulation amounts](RESEARCH.md#saved-modulation-amounts) for recognized rows. Active routing, exact physical scales and the meaning of all six internal blocks remain open. Independent control-by-control saves or the vendor format would help distinguish the remaining hypotheses.
