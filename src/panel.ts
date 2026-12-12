@@ -105,8 +105,8 @@ const physicalNames:Record<string,string> = {
   'env1.keytrack':'ENV 1 keytrack','master':'Master volume','lfo2.delay':'LFO 2 delay',
 };
 export const keys = ['1','2','3','4','5','6','7','8','A','B','C','D','E','F','G','H'];
-const keyX = (i:number) => (i<8?588:952) + (i%8)*42.35;
-const angles = [-75,-45,-15,15,45,75];
+export const keyX = (i:number) => (i<8?588:952) + (i%8)*42.35;
+export const angles = [-75,-45,-15,15,45,75];
 function badge(x:number,y:number,label:string,accent=false,limit=150) {
   const width=Math.max(34,label.length*8.8+13);
   return `<g pointer-events="none" transform="translate(${x} ${y}) scale(${Math.min(1,limit/width)} 1)"><rect x="${-width/2}" y="-11.5" width="${width}" height="23" rx="4" fill="${accent?'#a4310e':'#192028'}" stroke="#ffffff" stroke-width=".85"/>
@@ -200,10 +200,10 @@ export function panelControls(p:PanelData,state:PanelState) {
   part('arp.hold',985,733,46,66,key([defaultOff],true));
   part('arp.record',1044,733,46,66,key([defaultOff])+stack(5,-1,35));
   const chorus=raw('chorus.mode');
-  part('chorus.mode',1450,733,46,66,key(chorus===null?[null,null]:[!!(chorus&1),!!(chorus&2)]));
+  part('chorus.mode',1450,733,46,66,key(manual?[false,false]:chorus===null?[null,null]:[!!(chorus&1),!!(chorus&2)]));
   part('manual',122,893,46,66,key([manual]),shifted?'init':'manual');
-  part('voice.mode',214,893,46,66,key([])+stack(5,[3,0,1,2,4][raw('voice.mode')??-1]??-1,34));
-  part('voice.binaural',327,893,46,66,key([raw('voice.binaural')===1]));
+  part('voice.mode',214,893,46,66,key([])+stack(5,manual?3:[3,0,1,2,4][raw('voice.mode')??-1]??-1,34));
+  part('voice.binaural',327,893,46,66,key([manual || raw('voice.binaural')===1]));
   part('amount',439,893,72,72,knob(null,false,true),route?'amount':mod?'':'mode:mod');
   part('assign',521,893,46,66,key([mod]),'mode:mod');
   keys.forEach((label,i)=>{

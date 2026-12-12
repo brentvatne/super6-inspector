@@ -2,7 +2,7 @@
 
 A browser patch visualizer for UDO Super 6 `.s6` files. Browse patches, inspect stored waveforms and envelopes, compare values, and examine the original bytes. Everything runs locally. No MIDI connection or file upload.
 
-The browser and command line share the same TypeScript reader and library. Open a file or folder on desktop or mobile. Without a bundled library the panel shows **INIT Setup**, a guide to the hardware positions in Manual mode. A local build with a configured **INIT File** opens on that patch instead. See [format evidence](docs/FORMAT.md) for limits.
+The browser and command line share the same TypeScript reader and library. Open a file or folder on desktop or mobile. With no patches, the panel shows **INIT Setup**, a guide to the hardware positions in Manual mode. A local build with a configured **INIT File** opens on that patch instead. See [format evidence](docs/FORMAT.md) for limits.
 
 ```sh
 # Install development dependencies.
@@ -39,7 +39,8 @@ Use `⌘K` or `Ctrl+K` for commands, including file and folder imports. Press `?
 - The reader accepts revisions 2–5 at 36,224 bytes and 7–8 at 36,416 bytes.
 - Levels use a relative 0–10 scale. DDS 2 tune and LFO 2 rate show raw values. Envelope shapes are schematic. Saved modulation amounts have partial coverage and may be inactive.
 - Identical file contents are loaded once. The first import supplies the displayed name and bank. Folder imports preserve bank paths; individual file imports cannot recover the enclosing bank.
-- Only the theme preference persists. Patch data stays in the tab's memory. There is no editing, audio synthesis or hardware verification.
+- The browser saves imported files in IndexedDB and restores them on your next visit. Use **Forget saved patches** in Commands to clear those copies. Keep your originals in case the browser clears site data.
+- There is no editing, audio synthesis or hardware verification.
 - `dist/index.html` embeds the configured patches and diagram. Keep it private unless you have redistribution permission.
 
 </details>

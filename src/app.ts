@@ -1,3 +1,4 @@
+import {savedPatches, savePatches, forgetPatches} from './storage.ts';
 import {PanelMotion} from './motion.ts';
 import {checkSize, value, compare, byteDifferences, jsonReport, markdownReport, hex, regions, type Patch, type Value} from './patch.ts';
 import {groups, referenceURL} from './schema.ts';
@@ -11,7 +12,7 @@ const {entries} = model;
 const panel = startPanel();
 const motion = new PanelMotion();
 const picker = $<HTMLDialogElement>('#picker');
-let tab = 'device', loading = false, bytePage = 0;
+let tab = 'device', bytePage = 0;
 const current = () => model.current?.patch;
 const search = $<HTMLInputElement>('#search');
 const packs = $<HTMLSelectElement>('#packs');
@@ -28,6 +29,8 @@ $('#notice').addEventListener('click',()=>notice(''));
 const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 $('#command-key').textContent = modifier+'K';
 const results = $('#patches');
+let hasSavedPatches=false;
+let savedThrough=0;
 let commandsFirst = false;
 let comparing = false;
 function highlight(item: HTMLElement | null, scroll=true) {
@@ -49,10 +52,11 @@ function library() {
   const query = search.value.trim().toLowerCase();
   const commands = [
     ['open','Open patches',modifier+'O'],['folder','Open folder',''],
-    ['theme','Change theme',''],['help','Keyboard shortcuts','?'],
+    ['forget','Forget saved patches…',''],['theme','Change theme',''],['help','Keyboard shortcuts','?'],
     ['values','Toggle values','V'],['list','List','L'],['init','Compare with INIT File','I'],['panel','Panel','P'],['shift','Shift','S'],['mod','Mod Assign','M'],
   ] as const;
   const actions = commands.filter(([id,label])=>label.toLowerCase().includes(query)
+    && (id!=='forget'||hasSavedPatches)
     && (id!=='init'||model.init)
     && (!['values','list','panel','shift','mod'].includes(id)||current())
     && (id!=='values'||!$<HTMLButtonElement>('#values').disabled));
@@ -82,27 +86,62 @@ function selectionChanged(repeating=false) {
   if(picker.open) picker.close();
   render(repeating);
 }
-async function ingest(files: Input[], bundled = false) {
-  if (loading) return;
-  loading = true;
-  if (!bundled) notice(`Reading ${files.length} files…`);
+async function restoreLibrary() {
+  const files=unpack(JSON.parse($('#patch-data').textContent ?? '[]'));
+  let warning='';
   try {
-    const {added, duplicates, errors} = await model.add(files);
-    if (bundled && model.init) { model.includeSetup(); model.select(model.init); }
-    selectionChanged();
-    notice(bundled && !errors.length ? '' : `${added} loaded · ${duplicates} already in library${errors.length ? ` · ${errors.length} rejected. ${errors.slice(0,3).join(' ')}` : ''}`, errors.length > 0);
-  } finally {
-    loading = false;
+    const saved=await savedPatches();
+    hasSavedPatches=!!saved.length;
+    files.push(...saved);
+  } catch {
+    warning='Couldn’t read this browser’s patch library. You can still open files.';
+  }
+  const {errors}=await model.add(files);
+  savedThrough=entries.length;
+  if (model.init) { model.includeSetup(); model.select(model.init); }
+  panel.manual=!model.current;
+  render();
+  if(picker.open) { filters(); library(); }
+  if(errors.length || warning) notice([warning,...errors.slice(0,3)].join(' '),true);
+}
 
+async function ingest(files:Input[]) {
+  notice(`Reading ${files.length} files…`);
+  const {added,duplicates,errors}=await model.add(files);
+  const summary=[`${added} loaded`, `${duplicates} already in library`];
+  if(errors.length) summary.push(`${errors.length} rejected`);
+  // Retry any unsaved imports if the browser has space again.
+  if((added || duplicates) && savedThrough<entries.length) {
+    try {
+      await savePatches(entries.slice(savedThrough));
+      savedThrough=entries.length;
+      hasSavedPatches=true;
+    } catch {
+      errors.unshift('Couldn’t save new patches in this browser. They’re available only in this tab.');
+    }
+  }
+  if(added || duplicates) selectionChanged();
+  notice([...summary,...errors.slice(0,3)].join(' · '),errors.length>0);
+}
+
+async function forget() {
+  if(!confirm('Forget all patches saved in this browser? Your original files will stay on disk.')) return;
+  try {
+    await forgetPatches();
+    window.location.reload();
+  } catch {
+    notice('Couldn’t clear this browser’s patch library.',true);
   }
 }
+
 function importFiles(files: File[]) {
   const patches = files.filter(f => /\.s6$/i.test(f.name)).sort((a,b) => (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name, undefined, {numeric:true}));
   if (!patches.length) { notice('No .s6 patch files found.', true); return; }
-  void ingest(patches.map(f => ({pack: 'Imported', path: f.webkitRelativePath || f.name, read: async () => {
+  const inputs=patches.map(f => ({pack: 'Imported', path: f.webkitRelativePath || f.name, read: async () => {
     checkSize(f.size);
     return f.arrayBuffer();
-  }})));
+  }}));
+  pending=pending.then(()=>ingest(inputs)).catch(error=>notice(String(error),true));
 }
 function waveGraph(samples: number[], label: string, other?: number[]) {
   const points = (data: number[]) => Array.from({length: 513}, (_, i) => { const index = Math.min(data.length - 1, i * 8); return `${i},${70 - (data[index] ?? 0) / 32768 * 60}`; }).join(' ');
@@ -450,12 +489,13 @@ document.addEventListener('click', e => {
   else if (button.dataset.tab) {tab=button.dataset.tab;render();}
   else if (button.dataset.region) {bytePage=Math.floor(Number(button.dataset.region)/256);render();}
   else if (command==='open'||button.id==='empty-open') $('#files').click();
+  else if (command==='forget') pending=pending.then(forget);
   else if (command==='folder') $('#folders').click();
   else if (button.id==='prev-bytes') {bytePage--;render();}
   else if (button.id==='next-bytes') {bytePage++;render();}
   else if (button.classList.contains('close')) button.closest('dialog')?.close();
   else if (command==='help'||button.id==='help') shortcuts();
-  else if (button.id==='mapping-info') showDialog(`<h2>What is decoded?</h2><p>The decoder supports header revisions 2–5, 7 and 8. Parameter mappings come from published readouts, the manual and patch comparisons. The newer layouts have fewer cross-checks. No hardware verification.</p><p>Unknown controls stay unknown. Active modulation routing, exact time/frequency curves and some switches still need mapping. Stored waves do not establish the active oscillator or LFO selection.</p><p>Files remain in memory for this tab. Reloading clears imports. Imports do not upload files or connect to MIDI.</p><a href="${referenceURL}" target="_blank" rel="noreferrer">Read the community decoding thread ↗</a>`);
+  else if (button.id==='mapping-info') showDialog(`<h2>What is decoded?</h2><p>The decoder supports header revisions 2–5, 7 and 8. Parameter mappings come from published readouts, the manual and patch comparisons. The newer layouts have fewer cross-checks. No hardware verification.</p><p>Unknown controls stay unknown. Active modulation routing, exact time/frequency curves and some switches still need mapping. Stored waves do not establish the active oscillator or LFO selection.</p><p>Imported patches stay in this browser. Use “Forget saved patches” in Commands to remove local copies. Clearing site data also removes them. The inspector never uploads files or connects to MIDI.</p><a href="${referenceURL}" target="_blank" rel="noreferrer">Read the community decoding thread ↗</a>`);
   else if (command==='theme') {
     const theme = document.documentElement.dataset.theme==='dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme=theme; try {localStorage.setItem('s6-theme',theme);} catch { /* Theme still works without persistence. */ }
@@ -543,4 +583,4 @@ document.addEventListener('dragenter',e=>{if(e.dataTransfer?.types.includes('Fil
 document.addEventListener('dragleave',()=>{if(--dragDepth<=0){dragDepth=0;$('#drop').classList.remove('visible');}});
 document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault();});
 document.addEventListener('drop',e=>{e.preventDefault();dragDepth=0;$('#drop').classList.remove('visible');if(e.dataTransfer)importFiles([...e.dataTransfer.files]);});
-void ingest(unpack(JSON.parse($('#patch-data').textContent ?? '[]')), true).catch(error => notice(String(error), true));
+let pending=restoreLibrary().catch(error => notice(String(error), true));
