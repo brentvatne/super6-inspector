@@ -43,7 +43,7 @@ export const definitions: Definition[] = [
   choice('lfo1.wave', 'Waveform / HF', 'LFO 1', 0x8f5, {0:'Triangle', 1:'Square', 2:'Random', 3:'Saw', 4:'HF', 5:'HF TRK'}, ccOrder + ' Triangle, square and saw align with the stored cycles. Random and HF can store a sine cycle.'),
   level('lfo1.rate', 'Rate', 'LFO 1', 0x924),
   level('lfo1.phase', 'L/R phase', 'LFO 1', 0x120, 'Matches the reference decoder, whose author explicitly warns this is not a linear slider-position scale.'),
-  {id:'lfo1.delay', name:'Delay', group:'LFO 1', kind:'candidate', offset:0x11c, note:'Candidate only. The word sits between LFO 1 rate and phase, matches all three zero readings and repeats in all six blocks. A nonzero reference is still needed.'},
+  {id:'lfo1.delay', name:'Delay', group:'LFO 1', kind:'candidate', offset:0x11c, note:'The ≈ mark shows an estimated position on a 0–32767 scale. This word sits between LFO 1 rate and phase and repeats in all six blocks. It matches three zero readings. We still need a nonzero reference to confirm the mapping.'},
   {id:'lfo2.rate', name:'Rate', group:'LFO 2', offset:0x124, kind:'raw', note:'Matches the ordering of the reference readouts and the modulation coefficient row. Reported scales disagree. Raw only.'},
   level('amp.lfo', 'LFO 1 amount', 'Amplifier', 0x108, 'The maximum of 12,287 agrees with Sunny Synths. The aftertouch and ENV 1 modulation words match the associated coefficient rows.', 12287),
   level('amp.level', 'Level', 'Amplifier', 0x912, 'Inferred from the amplifier baseline at 0x4C6, accounting for voice mode and drive in 138 of 151 files. Relative travel only. The published decoder gives different levels.'),

@@ -1,8 +1,17 @@
 import {expect,test} from 'bun:test';
 import {catalog} from '../scripts/catalog.ts';
 import {Library} from './library.ts';
-import {amountLights, selectRoute, moveRoute, panelSvg, startPanel, targetOf} from './panel.ts';
+import {amountLights, selectRoute, moveRoute, panelSvg, setup, startPanel, targetOf} from './panel.ts';
 import {travel} from './motion.ts';
+
+test('startup parks each mechanism at its first physical position',()=>{
+  const svg=panelSvg(setup,{...startPanel(),resting:true});
+  const positions=[...svg.matchAll(/data-mechanism="(\w+)" data-position="([^"]+)"/g)];
+  expect(positions).toHaveLength(51);
+  for(const [,kind,n] of positions) {
+    expect(kind==='knob'?[-150,-75]:kind==='fader'?[50]:[-1]).toContain(Number(n));
+  }
+});
 
 test('controls travel within their mechanical limits and finish exactly on target',()=>{
   for(const [kind,start,end] of [['knob',-150,150],['lever',1,-1],['fader',50,-50]] as const) {
@@ -37,6 +46,9 @@ test.skipIf(!inputs.some(i=>i.init))('INIT manual positions and stored numbers a
   expect(pose(true)).not.toContain('22937');
   expect(pose(true)).toContain('Max');
   const saved=panelSvg(p,{...startPanel(),manual:false,values:true});
+  const delay=saved.split('data-part="lfo1.delay"')[1]!.split('data-part=')[0];
+  expect(delay).toContain('Candidate 0');
+  expect(delay).toContain('data-mechanism="fader" data-position="50"');
   expect(saved).toContain('22937');
   expect(saved).toContain('opacity=".23"');
   expect(saved).toContain('N/A');

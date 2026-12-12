@@ -20,7 +20,7 @@ catch { document.documentElement.dataset.theme='light'; }
       <button id="empty-open"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 2h8l4 4v12H4zM12 2v5h4M7 10h6m-6 4h4"/></svg>Open patches</button>
       <button data-command="folder"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 4h6l2 2h8v11H2zM2 9h16"/></svg>Open folder</button>
     </div>
-    <span>Saved in this browser · No uploads</span>
+    <span>Saved locally in this browser</span>
     <a href="https://www.udo-audio.com/super-6-support" target="_blank" rel="noreferrer">UDO downloads ↗</a>
     <button id="pack-info" aria-haspopup="dialog">Why no factory patches?</button>
   </div>
@@ -37,15 +37,17 @@ catch { document.documentElement.dataset.theme='light'; }
     <button disabled data-action="route:previous" aria-label="Previous route"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 10 5-5 5 5"/></svg></button>
     <button disabled data-action="route:next" aria-label="Next route"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5"/></svg></button>
   </div>
-  <div class="states keys" role="group" aria-label="View">
-    <button data-mode="panel" aria-keyshortcuts="P"><span>Panel</span></button>
-    <button data-mode="shift" aria-keyshortcuts="S"><span>Shift</span></button>
-    <button data-mode="mod" aria-keyshortcuts="M"><span>Mod Assign</span></button>
-    <button id="list" aria-pressed="false" aria-keyshortcuts="L"><span>List</span></button>
-  </div>
-  <div class="utilities keys">
-    <button id="values" aria-pressed="false" aria-keyshortcuts="V"><span>Values</span></button>
-    <button id="help" aria-label="Keyboard shortcuts" aria-keyshortcuts="?" aria-haspopup="dialog"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><rect x="1.5" y="5" width="21" height="14" rx="2.5"/><path d="M5 9h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M5 12h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M8 15.2h8"/></svg></button>
+  <div class="panel-keys">
+    <div class="states keys" role="group" aria-label="View">
+      <button data-mode="panel" aria-keyshortcuts="P"><span>Panel</span></button>
+      <button data-mode="shift" aria-keyshortcuts="S"><span>Shift</span></button>
+      <button data-mode="mod" aria-keyshortcuts="M"><span>Mod Assign</span></button>
+      <button id="list" aria-pressed="false" aria-keyshortcuts="L"><span>List</span></button>
+    </div>
+    <div class="utilities keys">
+      <button id="values" aria-pressed="false" aria-keyshortcuts="V"><span>Values</span></button>
+      <button id="help" aria-label="Keyboard shortcuts" aria-keyshortcuts="?" aria-haspopup="dialog"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><rect x="1.5" y="5" width="21" height="14" rx="2.5"/><path d="M5 9h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M5 12h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M8 15.2h8"/></svg></button>
+    </div>
   </div>
 </header>
 <input hidden id="files" type="file" accept=".s6" multiple><input hidden id="folders" type="file" webkitdirectory multiple>

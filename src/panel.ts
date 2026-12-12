@@ -3,7 +3,7 @@ import {chassis, hardwareDefs, fader, key, knob, lamp, lever, repeat} from './ha
 import type {Patch} from './patch.ts';
 
 export type Mode = 'panel' | 'shift' | 'mod';
-export type PanelState = {mode:Mode; values:boolean; manual:boolean; route:number; showAmount?:boolean};
+export type PanelState = {mode:Mode; values:boolean; manual:boolean; route:number; showAmount?:boolean; resting?:boolean};
 export const startPanel = ():PanelState => ({mode:'panel', values:false, manual:true, route:0});
 export function routeLabels(p:Patch,index:number) {
   const route=p.amounts[index];
@@ -121,18 +121,22 @@ type PanelData=Pick<Patch,'amounts'|'bank'|'slot'|'values'>;
 export const setup:PanelData={amounts:[],bank:null,slot:null,values:[]};
 
 export function stage(p:PanelData,state:PanelState) {
-  return `<div class="stage">${panelSvg(p,state)}</div>`;
+  return `<div class="stage">${panelSvg(p,state)}</div>
+    <div class="overview">
+      <svg aria-hidden="true" viewBox="30 46 1514 947"><use href="#panel-art"/></svg>
+      <input type="range" aria-label="Pan across the panel" min="0" value="0">
+    </div>`;
 }
 
 export function panelSvg(p:PanelData,state:PanelState) {
   return `<svg class="instrument" viewBox="30 46 1514 947" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Super 6 Desktop">
-    ${hardwareDefs}${chassis}${lamp(200,144,false)}${lamp(442,226,false,4)}${lamp(913,516,false)}
+    ${hardwareDefs}<g id="panel-art">${chassis}${lamp(200,144,false)}${lamp(442,226,false,4)}${lamp(913,516,false)}
     ${lamp(250,708,false)}${lamp(632,708,false)}${lamp(1305,708,false)}
-    <g class="controls">${panelControls(p,state)}</g></svg>`;
+    <g class="controls">${panelControls(p,state)}</g></g></svg>`;
 }
 
 export function panelControls(p:PanelData,state:PanelState) {
-  const {mode,manual,values}=state;
+  const {mode,manual,values,resting}=state;
   const mod=mode==='mod', shifted=mode==='shift';
   const route=mod?p.amounts[state.route]:undefined;
   const selected=route && targetOf(route.destination);
@@ -140,7 +144,11 @@ export function panelControls(p:PanelData,state:PanelState) {
   let overlay='', controls='', focus='';
   const params=new Map(p.values.map(v=>[v.definition.id,v]));
   const raw=(id:string)=>params.get(id)?.confidence==='inferred'?params.get(id)!.raw:null;
-  const level=(id:string)=>params.get(id)?.normalized??null;
+  const level=(id:string)=>{
+    const v=params.get(id);
+    if(v?.definition.kind==='candidate' && v.raw!==null && v.raw<=32767) return v.raw/32767;
+    return v?.normalized??null;
+  };
   function part(id:string,x:number,y:number,w:number,h:number,art:string,action?:string) {
     const v=params.get(id);
     const name=v? v.definition.group+' '+v.definition.name : physicalNames[id]??id;
@@ -174,18 +182,21 @@ export function panelControls(p:PanelData,state:PanelState) {
     }
   }
   for(const [id,x,y,init] of sliders) {
-    part(id,x,y,49,136,fader(manual?init:level(id),['dds.cross','filter.cutoff','voice.glide'].includes(id)));
+    const estimate=!manual && params.get(id)?.definition.kind==='candidate';
+    const position=resting?0:manual?init:level(id);
+    part(id,x,y,49,136,fader(position,['dds.cross','filter.cutoff','voice.glide'].includes(id),estimate));
   }
   for(const [id,x,y,init] of switches) {
     const code=raw(id);
-    part(id,x,y,40,62,lever(manual?init:code===null?null:code-1));
+    part(id,x,y,40,62,lever(resting?-1:manual?init:code===null?null:code-1));
   }
   for(const [id,x,y,init] of rotaries) {
     const code=raw(id), n=level(id);
     let angle=n===null?null:300*n-150;
     if(code!==null && id==='dds1.wave') angle=code<=16?75:angles[code-17]??null;
     else if(code!==null && (id.endsWith('.wave') || id.endsWith('.range'))) angle=angles[code]??null;
-    part(id,x,y,70,70,knob(manual?init:angle,id==='master'||id==='arp.tempo'));
+    const minimum=id.endsWith('.wave') || id.endsWith('.range') ? angles[0]! : -150;
+    part(id,x,y,70,70,knob(resting?minimum:manual?init:angle,id==='master'||id==='arp.tempo'));
   }
   const stack=(n:number,lit:number,x:number,step=16.7)=>repeat(n,i=>lamp(x,(i-(n-1)/2)*step,lit<0&&!manual?null:lit===i,5.1));
   const defaultOn=manual?true:null, defaultOff=manual?false:null;

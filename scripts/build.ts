@@ -1,7 +1,7 @@
 import {catalog} from './catalog.ts';
-import {Library, sourceOf, titleOf, unpack, type Bundled} from '../src/library.ts';
+import {Library, unpack, type Bundled} from '../src/library.ts';
 import {printedLegends} from './print.ts';
-import {routeLabels, stage, startPanel, setup} from '../src/panel.ts';
+import {stage, startPanel, setup} from '../src/panel.ts';
 import {mkdir} from 'node:fs/promises';
 import {resolve, join} from 'node:path';
 const root = resolve(import.meta.dir, '..');
@@ -22,40 +22,18 @@ const image = library.init ? 'data:image/png;base64,' + Buffer.from(await diagra
 const css = await Bun.file(join(root, 'public/style.css')).text();
 const js = await Bun.file(join(root, 'dist/app.js')).text();
 let template = await Bun.file(join(root, 'public/index.html')).text();
-// Paint the actual first patch before the browser reaches the embedded library.
-const initial=library.init ?? library.current;
-if (initial) {
-  const {patch}=initial;
-  const panel={...startPanel(),manual:false};
-  const route=routeLabels(patch,panel.route);
-  template=new HTMLRewriter()
-    .on('#title',{element(el){el.setInnerContent(titleOf(initial));}})
-    .on('#source',{element(el){el.setInnerContent(sourceOf(initial));}})
-    .on('[data-mode="panel"]',{element(el){el.setAttribute('aria-pressed','true');}})
-    .on('#routes',{element(el){el.removeAttribute('hidden');}})
-    .on('#route-toggle',{element(el){if (!patch.amounts.length) el.setAttribute('disabled','');}})
-    .on('#route-count',{element(el){el.setInnerContent(route.count);}})
-    .on('#route-name',{element(el){el.setInnerContent(route.name);}})
-    .on('#main',{element(el){
-      el.setAttribute('class','workbench');
-      el.setAttribute('data-initial',initial.id);
-      el.setInnerContent(stage(patch,panel),{html:true});
-    }})
-    .transform(template);
-}
-if(!initial) {
-  template=new HTMLRewriter()
-    .on('#main',{element(el){
-      el.setAttribute('class','workbench');
-      el.setAttribute('data-initial','setup');
-      el.setInnerContent(stage(setup,startPanel()),{html:true});
-    }})
-    .on('.toolbar',{element(el){el.setAttribute('aria-busy','true');el.setAttribute('inert','');}})
-    .on('#title',{element(el){el.setInnerContent('');}})
-    .on('#routes',{element(el){el.removeAttribute('hidden');}})
-    .on('[data-mode="panel"]',{element(el){el.setAttribute('aria-pressed','true');}})
-    .transform(template);
-}
+// Keep the first frame independent of the bundled and saved libraries.
+template=new HTMLRewriter()
+  .on('#main',{element(el){
+    el.setAttribute('class','workbench');
+    el.setAttribute('data-initial','rest');
+    el.setInnerContent(stage(setup,{...startPanel(),resting:true}),{html:true});
+  }})
+  .on('.toolbar',{element(el){el.setAttribute('aria-busy','true');el.setAttribute('inert','');}})
+  .on('#title',{element(el){el.setInnerContent('');}})
+  .on('#routes',{element(el){el.removeAttribute('hidden');}})
+  .on('[data-mode="panel"]',{element(el){el.setAttribute('aria-pressed','true');}})
+  .transform(template);
 const localPrint=Bun.file(join(root,'public/desktop-print.svg'));
 const print=publicBuild || !await localPrint.exists() ? printedLegends() : await localPrint.text();
 const html = template.replace('<!-- desktop-print -->', () => print).replace('<link rel="stylesheet" href="style.css">', () => `<style>${css}</style>`)

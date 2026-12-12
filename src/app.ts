@@ -87,9 +87,7 @@ function selectionChanged(repeating=false) {
   render(repeating);
 }
 async function restoreLibrary() {
-  // Capture the prerendered positions before IndexedDB replaces the controls.
-  const main=$('#main');
-  if(main.dataset.initial==='setup') motion.update(main);
+  motion.update($('#main'));
   const files=unpack(JSON.parse($('#patch-data').textContent ?? '[]'));
   let warning='';
   try {
@@ -250,6 +248,46 @@ function renderRoutes(p:Patch|undefined) {
     button.disabled=!active || p.amounts.length<2;
   }
 }
+let panelLeft=0;
+function syncOverview() {
+  const stage=$('.stage');
+  if(!stage) return;
+  const range=$<HTMLInputElement>('.overview input');
+  range.max=String(stage.scrollWidth-stage.clientWidth);
+  range.style.setProperty('--visible',100*stage.clientWidth/stage.scrollWidth+'%');
+  stage.scrollLeft=panelLeft;
+  range.value=String(stage.scrollLeft);
+}
+new ResizeObserver(syncOverview).observe($('#main'));
+$('#main').addEventListener('scroll',e=>{
+  if(e.target instanceof HTMLElement && e.target.matches('.stage')) {
+    panelLeft=e.target.scrollLeft;
+    $<HTMLInputElement>('.overview input').value=String(panelLeft);
+  }
+},true);
+$('#main').addEventListener('input',e=>{
+  if(e.target instanceof HTMLInputElement && e.target.type==='range') $('.stage').scrollLeft=e.target.valueAsNumber;
+});
+
+let lastRoute:Patch['amounts'][number]|undefined;
+function revealRoute(route?:Patch['amounts'][number]) {
+  if(route===lastRoute) return;
+  lastRoute=route;
+  if(!route) return;
+  const stage=$('.stage');
+  if(stage.scrollWidth<=stage.clientWidth && stage.scrollHeight<=stage.clientHeight) return;
+  const part=stage.querySelector(`[data-part="${targetOf(route.destination)}"]`);
+  if(!part) return;
+  const target=part.getBoundingClientRect();
+  const bounds=stage.getBoundingClientRect();
+  if(target.left<bounds.left || target.right>bounds.right) {
+    stage.scrollLeft+=(target.left+target.right-bounds.left-bounds.right)/2;
+  }
+  if(target.top<bounds.top || target.bottom>bounds.bottom) {
+    stage.scrollTop+=(target.top+target.bottom-bounds.top-bounds.bottom)/2;
+  }
+}
+
 function render(repeating=false, restoring=false) {
   if(toolbar.inert) return;
   const p = current();
@@ -274,21 +312,26 @@ function render(repeating=false, restoring=false) {
     if(restoring) {
       // A user selection during the crossfade takes precedence over startup.
       window.setTimeout(()=>{
-        if(main.dataset.initial==='setup' && tab==='device') render();
-      },160);
+        if(main.dataset.initial && tab==='device') render();
+      },80);
       return;
     }
     const focused=main.querySelector(':focus')?.getAttribute('data-action');
     const controls=main.querySelector('.instrument .controls');
-    if (!controls) main.innerHTML=stage(p??setup,panel);
-    else if (main.dataset.initial !== (entry?.id??'setup')) controls.innerHTML=panelControls(p??setup,panel);
-    if(main.dataset.initial==='setup') controls?.firstElementChild?.classList.add('startup');
+    if (!controls) {
+      main.innerHTML=stage(p??setup,panel);
+      syncOverview();
+    }
+    else controls.innerHTML=panelControls(p??setup,panel);
+    if(main.dataset.initial) controls?.firstElementChild?.classList.add('startup');
     delete main.dataset.initial;
     motion.update(main,repeating);
+    revealRoute(panel.mode==='mod' ? p?.amounts[panel.route] : undefined);
     if(focused) $('#main').querySelector<HTMLElement>(`[data-action="${focused}"]`)?.focus({preventScroll:true});
     return;
   }
   if(!p) return;
+  lastRoute=undefined;
   const tabs=[['parameters','Parameters'],['panel','Overview'],['mod','Mod'],['compare','Compare'],['bytes','Bytes']];
   $('#main').innerHTML=entry?.diagram ? setupView() : `<nav class="tabs" aria-label="Patch views">
     ${tabs.map(([id,label])=>`<button data-tab="${id}" ${tab===id?'class="active" aria-current="page"':''}>${label}</button>`).join('')}
