@@ -1,8 +1,9 @@
 import {savedPatches, savePatches, forgetPatches} from './storage.ts';
 import {PanelMotion} from './motion.ts';
-import {checkSize, value, compare, byteDifferences, jsonReport, markdownReport, hex, regions, type Patch, type Value} from './patch.ts';
+import {droppedItems, patchInputs, type ImportItem} from './imports.ts';
+import {value, compare, byteDifferences, jsonReport, markdownReport, hex, regions, type Patch, type Value} from './patch.ts';
 import {groups, referenceURL} from './schema.ts';
-import {Library, location, titleOf, sourceOf, unpack, type Input} from './library.ts';
+import {Library, location, titleOf, sourceOf, unpack} from './library.ts';
 import {stage, setup, panelControls, routeLabels, startPanel, moveRoute, selectRoute, targetOf, shiftFunctions, globalFunctions, keys, type Mode} from './panel.ts';
 import {destinations, desktopInit, matrixNote} from './desktop.ts';
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -104,11 +105,15 @@ async function restoreLibrary() {
   if(errors.length || warning) notice([warning,...errors.slice(0,3)].join(' '),true);
 }
 
-async function ingest(files:Input[]) {
-  notice(`Reading ${files.length} files…`);
+async function ingest(items:ImportItem[]) {
+  notice('Looking for .s6 patches…');
+  const {files,skipped}=await patchInputs(items);
+  if(!files.length) { notice(skipped[0] ?? 'No .s6 patch files found.',true); return; }
+  notice(`Reading ${files.length} ${files.length===1?'patch':'patches'}…`);
   const {added,duplicates,errors}=await model.add(files);
   const summary=[`${added} loaded`, `${duplicates} already in library`];
   if(errors.length) summary.push(`${errors.length} rejected`);
+  errors.push(...skipped);
   // Retry any unsaved imports if the browser has space again.
   if((added || duplicates) && savedThrough<entries.length) {
     try {
@@ -133,14 +138,8 @@ async function forget() {
   }
 }
 
-function importFiles(files: File[]) {
-  const patches = files.filter(f => /\.s6$/i.test(f.name)).sort((a,b) => (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name, undefined, {numeric:true}));
-  if (!patches.length) { notice('No .s6 patch files found.', true); return; }
-  const inputs=patches.map(f => ({pack: 'Imported', path: f.webkitRelativePath || f.name, read: async () => {
-    checkSize(f.size);
-    return f.arrayBuffer();
-  }}));
-  pending=pending.then(()=>ingest(inputs)).catch(error=>notice(String(error),true));
+function importFiles(items:ImportItem[]) {
+  pending=pending.then(()=>ingest(items)).catch(error=>notice(String(error),true));
 }
 function waveGraph(samples: number[], label: string, other?: number[]) {
   const points = (data: number[]) => Array.from({length: 513}, (_, i) => { const index = Math.min(data.length - 1, i * 8); return `${i},${70 - (data[index] ?? 0) / 32768 * 60}`; }).join(' ');
@@ -640,7 +639,15 @@ let dragDepth=0;
 document.addEventListener('dragenter',e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();dragDepth++;$('#drop').classList.add('visible');}});
 document.addEventListener('dragleave',()=>{if(--dragDepth<=0){dragDepth=0;$('#drop').classList.remove('visible');}});
 document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault();});
-document.addEventListener('drop',e=>{e.preventDefault();dragDepth=0;$('#drop').classList.remove('visible');if(e.dataTransfer)importFiles([...e.dataTransfer.files]);});
+document.addEventListener('drop',e=>{
+  dragDepth=0;
+  $('#drop').classList.remove('visible');
+  const data=e.dataTransfer;
+  if(!data?.types.includes('Files')) return;
+  e.preventDefault();
+  for(const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) dialog.close();
+  importFiles(droppedItems(data));
+});
 let pending=restoreLibrary().catch(error=>notice(String(error),true)).finally(()=>{
   const restoring=toolbar.inert && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   if(restoring) {
