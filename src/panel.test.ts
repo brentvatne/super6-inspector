@@ -61,7 +61,7 @@ test.skipIf(!inputs.some(i=>i.init))('INIT manual positions and stored numbers a
   expect(pose(true)).toContain('Max');
   const saved=panelSvg(p,{...startPanel(),manual:false,values:true});
   const delay=part(saved,'lfo1.delay');
-  expect(delay).toContain('Candidate 0');
+  expect(delay).toContain('Delay · 0.0');
   expect(delay).toContain('data-mechanism="fader" data-position="50"');
   expect(saved).toContain('22937');
   expect(saved).toContain('opacity=".23"');
@@ -111,6 +111,24 @@ test('stored switch codes use physical positions and leave unsupported states bl
   expect(part(unknown,'lfo2.dds').match(/M-3 0H3/g)).toHaveLength(2);
   expect(part(unknown,'lfo2.mode').match(/M-3 0H3/g)).toHaveLength(2);
   expect(part(unknown,'mix.balance')).toContain('data-action="detail:mix.balance"');
+});
+
+test('LFO 2 lights follow the switches even with nonzero depths',()=>{
+  const b=synthetic(8),v=new DataView(b.buffer);
+  b[0x8e7]=b[0x8c5]=b[0x8cb]=0;
+  v.setInt16(0x902,24341,true); v.setInt16(0x932,5745,true); v.setInt16(0x934,-5509,true);
+  const render=()=>panelSvg(parsePatch(b),{...startPanel(),manual:false,values:true});
+  const off=render();
+  for(const id of ['lfo2.dds','lfo2.vcf','lfo2.vca']) {
+    expect(part(off,id)).toContain(' · Off');
+    expect(part(off,id)).not.toContain('class="lit"');
+    expect(part(off,id)).not.toContain('M-3 0H3');
+  }
+  expect(off).toMatch(/translate\(383 760\)[^<]+<rect[^>]+>\s*<text[^>]+>Off<\/text>/);
+  b[0x8cb]=1;
+  expect(part(render(),'lfo2.vca')).toContain('M-3 0H3');
+  v.setInt16(0x934,0,true);
+  expect(part(render(),'lfo2.vca')).toContain('class="lit"');
 });
 
 test.skipIf(!inputs.some(i=>i.pack==='Factory'))('bank keys, patch keys and modulation sources navigate saved patches',async()=>{

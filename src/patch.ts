@@ -1,7 +1,7 @@
 import {savedAmounts, matrixNote} from './desktop.ts';
 import {definitions, referenceURL, type Definition} from './schema.ts';
 export const FILE_SIZE = 36224;
-const layouts = new Map([[2, FILE_SIZE], [3, FILE_SIZE], [4, FILE_SIZE], [5, FILE_SIZE], [7, 36416], [8, 36416]]);
+const layouts = new Map([[2, FILE_SIZE], [3, FILE_SIZE], [4, FILE_SIZE], [5, FILE_SIZE], [6, 36416], [7, 36416], [8, 36416]]);
 export function checkSize(size: number) {
   if (![...layouts.values()].includes(size)) throw new Error(`Unsupported file size: ${size.toLocaleString()} bytes. Expected 36,224 or 36,416.`);
 }
@@ -41,7 +41,7 @@ export function parsePatch(input: Uint8Array, filename = 'patch.s6'): Patch {
         return {definition, raw: null, normalized: null, text: 'Unknown', confidence: 'unknown'};
       }
       const {offset,note,position} = definition.legacy;
-      definition = {...definition, offset, note, position, kind: 'raw', max: undefined, mirror:undefined, check:undefined};
+      definition = {...definition, offset, note, position, kind: 'raw', max: undefined, signed:undefined, mirror:undefined, check:undefined};
     }
     const raw = width(definition) === 1 ? view.getUint8(definition.offset)
       : definition.signed ? view.getInt16(definition.offset,true) : view.getUint16(definition.offset,true);
@@ -69,9 +69,10 @@ export function parsePatch(input: Uint8Array, filename = 'patch.s6'): Patch {
       return {definition, raw, normalized: null, text: `Unknown (${raw})`, confidence: 'unknown'};
     }
     const context = definition.context?.(raw, view);
-    const text = (raw * 10 / max).toFixed(1) + (context ? ' · ' + context : '');
+    const normalized = Math.max(-1, raw / max);
+    const text = (normalized * 10).toFixed(1) + (context ? ' · ' + context : '');
     if (definition.mirror !== undefined) {
-      const mirror = view.getUint16(definition.mirror, true);
+      const mirror = definition.signed ? view.getInt16(definition.mirror, true) : view.getUint16(definition.mirror, true);
       if (definition.copy !== undefined && mirror !== raw) {
         const copy = view.getUint16(definition.copy, true);
         const shared = raw === 0 && mirror === copy && mirror <= max;
@@ -82,11 +83,11 @@ export function parsePatch(input: Uint8Array, filename = 'patch.s6'): Patch {
       // The panel input can be known even when the saved voice used a different value.
       const difference = definition.check?.(raw,mirror,view);
       if (difference) {
-        return {definition,raw,mirror,normalized:raw/max,estimate,
+        return {definition,raw,mirror,normalized,estimate,
           text:`Panel ${text} · ${difference}${hint}`,confidence:'unknown'};
       }
     }
-    return {definition, raw, normalized: raw / max, estimate, text, confidence: 'inferred'};
+    return {definition, raw, normalized, estimate, text, confidence: 'inferred'};
   });
   // These are stored cycles, not a simulation of the audible patch or its selected LFO mode.
   const wave = (offset: number) => Array.from({length: WAVE_SAMPLES}, (_, i) => view.getInt16(offset + i * 2, true));
@@ -109,7 +110,7 @@ export function jsonReport(p: Patch) {
     name: p.name, embeddedName: p.embeddedName, filename: p.filename, bank: p.bank, slot: p.slot,
     headerRevision: p.version, byteLength: p.bytes.length,
     mapping: 'Experimental mappings inferred from reference readouts, the manual and patch data. No hardware verification.',
-    scale: 'Continuous readings are relative to each field maximum (0–10). Physical positions and units are uncalibrated.',
+    scale: 'Continuous readings are relative to each field maximum (0–10, signed depths −10 to +10). Physical positions and units are uncalibrated.',
     source: referenceURL,
     parameters: p.values.map(v => ({
       id: v.definition.id, group: v.definition.group, name: v.definition.name, kind: v.definition.kind, value: v.text, raw: v.raw,
@@ -125,7 +126,7 @@ export function jsonReport(p: Patch) {
 }
 export function markdownReport(p: Patch) {
   const escape = (s: string) => s.replaceAll('|', '\\|').replace(/[\r\n]/g, ' ');
-  return `# ${escape(p.name)}\n\nSource: ${escape(p.filename)}\n\nExperimental mappings without hardware verification. Level readings use a relative 0–10 scale. Physical control positions and units are uncalibrated.\n\n[Mapping evidence](${referenceURL})\n\n| Section | Parameter | Value | Raw | Offset | Confidence |\n|---|---|---|---|---|---|\n` + p.values.map(v => `| ${v.definition.group} | ${v.definition.name} | ${v.text} | ${v.raw ?? '—'} | ${v.raw === null ? '—' : hex(v.definition.offset)} | ${v.confidence} |`).join('\n') + '\n\n## Modulation\n\n' + matrixNote + '\n\n' +
+  return `# ${escape(p.name)}\n\nSource: ${escape(p.filename)}\n\nExperimental mappings without hardware verification. Levels use a relative 0–10 scale and signed depths use −10 to +10. Physical control positions and units are uncalibrated.\n\n[Mapping evidence](${referenceURL})\n\n| Section | Parameter | Value | Raw | Offset | Confidence |\n|---|---|---|---|---|---|\n` + p.values.map(v => `| ${v.definition.group} | ${v.definition.name} | ${v.text} | ${v.raw ?? '—'} | ${v.raw === null ? '—' : hex(v.definition.offset)} | ${v.confidence} |`).join('\n') + '\n\n## Modulation\n\n' + matrixNote + '\n\n' +
     p.amounts.map(a => `- ${a.source} → ${a.destination} · ${a.amount.toFixed(1)} (raw ${a.raw}, ${hex(a.offset)})`).join('\n') + '\n' +
     (p.warnings.length ? '\n## Warnings\n\n' + p.warnings.map(w => '- ' + escape(w)).join('\n') + '\n' : '');
 }

@@ -36,8 +36,8 @@ Use `⌘K` or `Ctrl+K` for commands, including file and folder imports. Press `?
 - List → Mod shows saved routes. Select a row to see it on the panel.
 - In List → Compare, click the comparison patch to search all packs. Choosing a result leaves the main patch and its filters in place. Comparison uses exact raw values, overlays stored waves and counts differing bytes, including unmapped regions.
 - Export JSON, Markdown or the unchanged original `.s6` file.
-- The reader accepts revisions 2–5 at 36,224 bytes and 7–8 at 36,416 bytes.
-- Levels use a relative 0–10 scale. An ≈ marks a separate estimate of knob or fader travel. DDS 2 tune also shows an estimated interval from center in pitched ranges. LFO 2 rate, VCF bend and revision 8 LFO 2 VCA depth show raw values.
+- The reader accepts revisions 2–5 at 36,224 bytes and 6–8 at 36,416 bytes.
+- Levels run from 0 to 10, or −10 to +10 for signed LFO 2 filter and amplifier depths. An ≈ marks an estimate, including tempo in BPM and DDS 2 tuning in semitones from center. The reader keeps the original values alongside estimates.
 - Envelope shapes are schematic. Saved modulation amounts may be inactive. See the [format evidence](docs/FORMAT.md) for offsets and limits.
 - Identical file contents are loaded once. The first import supplies the displayed name and bank. Folder imports preserve bank paths; individual file imports cannot recover the enclosing bank.
 - The browser saves imported files in IndexedDB and restores them on your next visit. Use **Forget saved patches** in Commands to clear those copies. Keep your originals in case the browser clears site data.

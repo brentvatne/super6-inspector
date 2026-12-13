@@ -203,7 +203,7 @@ function reading(v:Value) {
   const mapping=d.kind==='candidate'?'Candidate':v.mirror!==undefined?'Conflicting words':v.confidence==='unknown'?'Unknown':d.kind==='raw'?'Raw only':'Inferred';
   return `<p class="eyebrow">${d.group}</p><h2>${d.name}</h2>
     <div class="detail-value">${v.text}</div>
-    <p class="muted">${mapping}${v.normalized!==null?' · Relative scale 0–10':''}</p>
+    <p class="muted">${mapping}${v.normalized===null?'':d.signed?' · Relative scale −10 to +10':' · Relative scale 0–10'}</p>
     <p>${d.note}</p>
     ${v.raw===null?'':`<dl><dt>Raw</dt><dd>${v.raw}</dd><dt>Offset</dt><dd>${hex(d.offset!)}</dd>
     ${v.mirror===undefined?'':`<dt>Other word</dt><dd>${v.mirror} at ${hex(d.mirror!)}</dd>`}
@@ -553,7 +553,7 @@ document.addEventListener('click', e => {
   else if (button.id==='next-bytes') {bytePage++;render();}
   else if (button.classList.contains('close')) button.closest('dialog')?.close();
   else if (command==='help'||button.id==='help') shortcuts();
-  else if (button.id==='mapping-info') showDialog(`<h2>What is decoded?</h2><p>The decoder supports header revisions 2–5, 7 and 8. Parameter mappings come from published readouts, the manual and patch comparisons. The newer layouts have fewer cross-checks. No hardware verification.</p><p>Unknown controls stay unknown. Active modulation routing, exact time/frequency curves and some switches still need mapping. Stored waves do not establish the active oscillator or LFO selection.</p><p>Imported patches stay in this browser. Use “Forget saved patches” in Commands to remove local copies. Clearing site data also removes them. The inspector never uploads files or connects to MIDI.</p><a href="${referenceURL}" target="_blank" rel="noreferrer">Read the community decoding thread ↗</a>`);
+  else if (button.id==='mapping-info') showDialog(`<h2>What is decoded?</h2><p>The decoder supports header revisions 2–8. Parameter mappings come from published readouts, the manual and patch comparisons. The newer layouts have fewer cross-checks. No hardware verification.</p><p>Unknown controls stay unknown. Active modulation routing, exact time/frequency curves and some switches still need mapping. Stored waves do not establish the active oscillator or LFO selection.</p><p>Imported patches stay in this browser. Use “Forget saved patches” in Commands to remove local copies. Clearing site data also removes them. The inspector never uploads files or connects to MIDI.</p><a href="${referenceURL}" target="_blank" rel="noreferrer">Read the community decoding thread ↗</a>`);
   else if (command==='theme') {
     const theme = document.documentElement.dataset.theme==='dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme=theme; try {localStorage.setItem('s6-theme',theme);} catch { /* Theme still works without persistence. */ }

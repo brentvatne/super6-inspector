@@ -43,12 +43,12 @@ export function selectRoute(p:Patch, index:number, end:'source'|'destination'|'t
 }
 
 const routeTargets:Record<string,string> = {
-  'LFO 1 rate':'lfo1.rate','Cross mod':'dds.cross','ENV 1 decay':'env1.decay','ENV 2 release':'env2.release',
+  'LFO 1 rate':'lfo1.rate','LFO 1 delay':'lfo1.delay','LFO 1 pitch amount':'dds.lfo','Cross mod':'dds.cross','ENV 1 decay':'env1.decay','ENV 2 release':'env2.release',
   'Filter resonance':'filter.resonance','Delay time':'delay.time','Delay feedback':'delay.feedback','LR phase':'lfo1.phase',
   'DDS 2 tune':'dds2.tune','Delay level':'delay.level','ENV 1 attack':'env1.attack','ENV 1 attack hold':'env1.attack','ENV 1 sustain':'env1.sustain',
   'ENV 1 release':'env1.release','ENV 2 attack':'env2.attack','ENV 2 decay':'env2.decay','ENV 2 sustain':'env2.sustain','Filter cutoff':'filter.cutoff',
   'Filter envelope amount':'filter.env','Filter LFO 1 amount':'filter.lfo','Filter DDS 2 amount':'filter.dds2',
-  'VCA LFO 1 amount':'amp.lfo','LFO 2 rate':'lfo2.rate','LFO 2 delay':'lfo2.delay','PW / detune':'dds1.detune','Oscillator mix':'mix.balance',
+  'VCA level':'amp.level','VCA LFO 1 amount':'amp.lfo','LFO 2 rate':'lfo2.rate','LFO 2 delay':'lfo2.delay','PW / detune':'dds1.detune','Oscillator mix':'mix.balance',
 };
 export const targetOf = (destination:string) => routeTargets[destination];
 
@@ -166,6 +166,7 @@ export function panelControls(p:PanelData,state:PanelState) {
   if(!manual && hold && route?.destination==='ENV 1 attack hold') params.set('env1.attack',hold);
   const panUnknown=(id:string)=>id==='lfo1.phase' && setting('voice.binaural')===0;
   const pitchConflict=params.get('lfo2.pitch')?.mirror!==undefined;
+  const ddsOn=setting('lfo2.ddsOn');
   const level=(id:string)=>{
     if(panUnknown(id)) return null;
     const v=params.get(id);
@@ -180,8 +181,10 @@ export function panelControls(p:PanelData,state:PanelState) {
 
     const glow = active || secondary ? `<rect x="${1-w/2}" y="${-h/2}" width="${w-2}" height="${h}" rx="6" fill="#ff6726" fill-opacity=".16" stroke="#ff6328" stroke-width="3"/>`:'';
     const dot = routed && !active ? lamp(0,-h/2+4,true,4):'';
-    const uncertainTarget=id==='lfo2.dds' && pitchConflict;
-    const label = secondary || (v && !manual ? name+' · '+v.text+(uncertainTarget?' · Pitch coefficients disagree':'') : name);
+    const uncertainTarget=id==='lfo2.dds' && (pitchConflict || ddsOn===null);
+    const enabled=params.get(id+'On');
+    const status=enabled?.code===undefined ? '' : ' · '+enabled.text;
+    const label = secondary || (v && !manual ? name+' · '+v.text+status+(id==='lfo2.dds' && pitchConflict?' · Pitch coefficients disagree':'') : name);
     const act = secondary && id!=='manual' ? 'shift:'+id : routed ? 'target:'+id : action??(v?'detail:'+v.definition.id:'');
     const node=button(x,y,w,h,label,act,glow+art+dot,id);
     if (secondary || active || routed || id==='shift' || id==='assign' || id==='amount') focus+=node;
@@ -199,7 +202,7 @@ export function panelControls(p:PanelData,state:PanelState) {
     }
     else if(values && v) {
       const unknown=panUnknown(id) || uncertainTarget;
-      const reading=unknown?'?':panelReading(v);
+      const reading=unknown?'?':id==='lfo2.dds' && !ddsOn?'Off':panelReading(v);
       const pos=level(id);
       const dy=h>100 ? (pos===null?0:pos>.5?31:-31) : h/2-6;
       overlay+=badge(x,y+dy,reading,unknown||v.confidence==='unknown',h>100?46:Math.min(w+6,75));
@@ -229,9 +232,11 @@ export function panelControls(p:PanelData,state:PanelState) {
   const toggle=(id:string,init=false)=>manual?init:setting(id)===null?null:setting(id)===1;
   const trigger=setting('lfo2.mode'), dds=setting('lfo2.dds'), range=setting('arp.range');
   part('lfo2.mode',122,733,46,66,key(manual || trigger===null?[defaultOn,defaultOn]:trigger===0?[false,false]:[true,null]));
-  part('lfo2.dds',383,733,46,66,key(manual || dds===null || pitchConflict?[defaultOn,defaultOn]:[dds!==2,dds!==0]));
-  part('lfo2.vcf',439,733,46,66,key([defaultOn]));
-  part('lfo2.vca',497,733,46,66,key([defaultOn]));
+  const ddsLights=manual || dds===null || ddsOn===null || pitchConflict ? [defaultOn,defaultOn] : [!!ddsOn && dds!==2,!!ddsOn && dds!==0];
+  part('lfo2.dds',383,733,46,66,key(ddsLights));
+  const lfoLight=(id:string)=>!manual && params.get(id)?.mirror!==undefined ? null : toggle(id+'On',true);
+  part('lfo2.vcf',439,733,46,66,key([lfoLight('lfo2.vcf')]));
+  part('lfo2.vca',497,733,46,66,key([lfoLight('lfo2.vca')]));
   part('arp.sync',676,733,46,66,key([toggle('arp.sync')]));
   part('arp.range',735,733,46,66,key([])+stack(4,manual?3:range===null?-1:3-range/12,34));
   part('arp.mode',821,733,46,66,key([])+stack(5,manual?0:setting('arp.mode')??-1,35));

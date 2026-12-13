@@ -1,5 +1,5 @@
 import {catalog} from './catalog.ts';
-import {Library, unpack, type Bundled} from '../src/library.ts';
+import {Library, type Bundled} from '../src/library.ts';
 import {printedLegends} from './print.ts';
 import {stage, startPanel, setup} from '../src/panel.ts';
 import {mkdir} from 'node:fs/promises';
@@ -9,14 +9,13 @@ await mkdir(join(root, 'dist'), {recursive: true});
 const result = await Bun.build({entrypoints: [join(root, 'src/app.ts')], outdir: join(root, 'dist'), target: 'browser', format: 'iife', minify: true});
 if (!result.success) throw new Error(result.logs.join('\n'));
 
-const files: Bundled[] = [];
 const publicBuild=Bun.argv.includes('--public');
-for (const {read, ...source} of publicBuild ? [] : await catalog()) {
-  files.push({...source, data: Buffer.from(await read()).toString('base64')});
-}
 const library = new Library();
-const resultSet = await library.add(unpack(files));
+const resultSet = await library.add(publicBuild ? [] : await catalog());
 if (resultSet.errors.length) throw new Error(resultSet.errors.join('\n'));
+const files: Bundled[] = library.entries.map(({pack,path,init,patch})=>({
+  pack, path, init, data:Buffer.from(patch.bytes).toString('base64'),
+}));
 const diagram = Bun.file(join(root, 'public/desktop-init.png'));
 const image = library.init ? 'data:image/png;base64,' + Buffer.from(await diagram.arrayBuffer()).toString('base64') : '';
 const favicon = await Bun.file(join(root, 'public/favicon.svg')).text();

@@ -30,11 +30,11 @@ const switches:Record<string,[number,Record<string,number>]> = {
   'lfo2.mode':[60,{'Always on':85}], 'lfo2.dds':[61,targets], 'voice.bendTarget':[61,targets],
   'voice.octave':[67,{'−2':0,'−1':26,'0':51,'+1':77,'+2':102}],
   'voice.mode':[78,{'Poly 2':0,'Poly 1':26,Unison:51,Legato:77,Solo:102}],
-  'voice.unison':[79,{'6 voices':26,Octave:51,'Octave + fifth':77,'Major chord':102}],
+  'voice.unison':[79,{'3 voices':0,'6 voices':26,Octave:51,'Octave + fifth':77,'Major chord':102}],
   'voice.binaural':[80,on], 'arp.sync':[81,on],
   'arp.range':[82,{'1 octave':0,'2 octaves':32,'3 octaves':64,'4 octaves':96}], 'arp.swing':[83,{}],
   'arp.mode':[85,{Up:0,Down:26,'Up + down':51,Random:77,Sequence:102}],
-  'arp.on':[86,on], 'chorus.mode':[93,{Off:0,I:32,II:64,'I + II':96}],
+  'arp.on':[86,on], 'arp.hold':[87,{}], 'chorus.mode':[93,{Off:0,I:32,II:64,'I + II':96}],
 };
 
 function inspect(v:Value) {

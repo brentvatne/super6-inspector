@@ -1,6 +1,6 @@
 # Super 6 patch format evidence
 
-See the [Desktop control inventory](COVERAGE.md) for unsupported settings, confidence and suggested hardware checks. Header revisions 2, 3, 4 and 5 use 36,224 bytes. Revisions 7 and 8 use 36,416. The reader requires the observed revision and length pair, declared length, stride, signature and six internal block headers. The [validation set](VALIDATION.md) includes 151 discovery files and nine [documented forum patches](RESEARCH.md#documented-forum-patches). Hardware validation is still open.
+See the [Desktop control inventory](COVERAGE.md) for unsupported settings, confidence and suggested hardware checks. Header revisions 2, 3, 4 and 5 use 36,224 bytes. Revisions 6–8 use 36,416. The reader requires the observed revision and length pair, declared length, stride, signature and six internal block headers. The [validation set](VALIDATION.md) contains 282 files, including 94 from revision 6. See the [independent checks](RESEARCH.md#documented-forum-patches). Hardware validation is still open.
 
 ## Sources
 
@@ -32,7 +32,7 @@ All offsets below are absolute, zero-based bytes. Multibyte values are little-en
 | `0x4B60` | 544 | Shared state region; only a few fields mapped |
 | `0x4D80` | 8,192 | Stored DDS 1 cycle: 4,096 signed 16-bit samples |
 | `0x6D80` | 8,192 | Stored LFO 1 cycle: 4,096 signed 16-bit samples |
-| `0x8D80` | 192 | Extension in revisions 7 and 8. Only Layered Space has a nonzero word here, the signed wheel → mix amount at `0x8DD6` |
+| `0x8D80` | 192 | Revisions 6–8. Each four-byte entry corresponds to a direct destination. The second word can hold a [signed mod wheel amount](RESEARCH.md#additional-modulation-amounts) |
 
 Internal block headers occur at 96, 3,296, 6,496, 9,696, 12,896 and 16,096. Internal revision values can differ from the top-level revision. Blocks contain differing state: their semantics and transformations are unresolved. The reader does not assume all six copies agree. Checksums, if present, are not understood or validated. Original bytes are preserved without rewriting any field.
 
@@ -61,24 +61,27 @@ The remaining levels use the same relative scale with field-specific maxima. A v
 | Parameter | Offset | Maximum | Evidence |
 |---|---|---:|---|
 | Cutoff | `0x916` | 22937 | INIT, editor manual and three readouts |
-| Arp tempo | `0x4B96` | 19199 | Observed maximum, one count above the editor manual. All three readouts agree within 0.05 |
-| PW / detune | `0x92C` | 32767 | Pulse width at `0xEA` and two Super spread words support one older estimate |
+| Arp tempo | `0x4B96` | 19199 | Estimate BPM as `raw / 64` if `0x4C96` agrees and the result is 30–300 |
+| PW / detune | `0x92C` | 32767 | Pulse width at `0xEA` and two Super spread words support two older estimates |
 | Cross mod | `0x134` | 32767 | Fixed destination B, pedal and bend coefficients |
 | Filter DDS 2 | `0x13C` | 32767 | Reference route and three coefficient rows |
 | LFO 1 → pitch | `0x90A` | 32767 | Cubic response at `0xE8` and `0x4E8`. Layered Space uses a square LFO to move DDS 1 an octave |
 | ENV 1 attack hold | `0x116` | 32767 | Five documented nonzero examples and matching modulation coefficients for the `0xC50` row |
-| VCA level | `0x912` | 32767 | Voice mode, drive and HPF tracking explain both gain words in all 155 files above revision 2 |
+| VCA level | `0x912` | 32767 | Voice mode, drive and HPF tracking explain both gain words in all 275 files above revision 2 |
 | VCA LFO 1 | `0x108` | 12287 | Editor maximum and two coefficient rows |
 | Delay feedback | `0x92A` | 32767 | Only normalized when equal to `0x4B84`. If the first is zero and both shared words agree, the panel estimates from `0x4B84` and `0x4C84` |
 | X-Fade split point | `0x4B94` | 32767 | MIX controls the split only in DDS 2 X-Fade mode |
 | HPF fixed cutoff | `0x930` | 32767 | Revision 4 onward, active only in Fix. Earlier Fix files expose the raw coefficient at `0x538` when both channels agree and are nonzero |
-| LFO 2 pitch depth | `0x902` | 32767 | Cubic response at `0x5C0` and `0x5C2` gated by the DDS destination |
-| LFO 2 VCF depth | `0x932` | 32767 | Revision 4 onward. Earlier files show the coefficient at `0x5C4` and estimate depth only for matching, nonzero, in-range channels at `0x5C4` and `0x5D4` |
+| LFO 1 and 2 delays | `0x11C`, `0x126` | 32767 | Relative levels, independently identified by modulation rows `0x9F0` and `0xC70` |
+| LFO 2 rate | `0x124` | 20479 | Revision 7 onward. Earlier files show the raw word and approximate travel |
+| LFO 2 pitch depth | `0x902` | 32767 | Cubic response at `0x5C0` and `0x5C2` gated by `0x8E7` and the DDS destination |
+| LFO 2 VCF depth | `0x932` | ±32767 | Signed from revision 4, gated by `0x8C5`. Earlier files show the unsigned coefficient at `0x5C4` and estimate depth only for matching, nonzero, in-range channels at `0x5C4` and `0x5D4` |
+| LFO 2 VCA depth | `0x934` | ±32767 | Signed from revision 6, gated by `0x8CB`. Compare both channels at `0x5C6` and `0x5D6` |
 | Drift | `0x92E` | 32767 | Compare its cubic response with `0x106`. A disagreement leaves the panel reading visible with unknown confidence |
 
-DDS 2 tune (`0x914`), LFO 2 rate (`0x124`) and the filter bend coefficient (`0x3C4`) report unsigned 16-bit values without normalization. Revision 8 also exposes the signed LFO 2 VCA input (`0x934`) and channel coefficients (`0x5C6` and `0x5D6`). The depth scale and VCA button state remain unknown. In DDS 2 ranges 1–5, tune also shows the estimated change from this layout's midpoint for inputs up to 32767. Pitch range, LFO 1 rate, L/R phase, cross modulation and delay time can depend on other settings. The [cross-checks](RESEARCH.md#cross-checks) explain the [schema's](../src/schema.ts) position estimates, including three squared responses. An estimate never replaces a stored number.
+DDS 2 tune (`0x914`) is unsigned. The filter bend coefficient (`0x3C4`) is signed. Both stay raw. Signed levels scale to −10 through +10, with −32768 displayed at the lower limit. In DDS 2 ranges 1–5, tune also shows the estimated change from this revision’s midpoint for inputs up to 32767. Pitch range, LFO 1 rate, L/R phase, cross modulation and delay time can depend on other settings. The [cross-checks](RESEARCH.md#cross-checks) explain the [schema's](../src/schema.ts) position estimates, including three squared responses. An estimate never replaces a stored number.
 
-The [reader](../src/patch.ts) compares panel readings with their [stored counterparts](RESEARCH.md#conflicting-words). ENV 2 attack uses `0xEE`, DDS bend uses `0x3C0` and `0x3C2`, LFO 2 pitch uses `0x5C0` and `0x5C2`, synced LFO 1 rate uses `0x11A`, and synced delay uses `0x4B82`. Conflicts keep the panel input and show the differing value. Physical units, positions and recall behavior remain unverified.
+The [reader](../src/patch.ts) compares panel readings with their [stored counterparts](RESEARCH.md#conflicting-words). ENV 2 attack uses `0xEE`, DDS bend uses `0x3C0` and `0x3C2`, LFO 2 pitch uses `0x5C0` and `0x5C2`, synced LFO 1 rate uses `0x11A`, and synced delay uses `0x4B82`. Delay level uses the matching markers at `0x4B9C` and `0x4C9C`. Zero means adjusted for time and feedback, 32767 means direct. Conflicts keep the panel input and show the differing value. Physical units, positions and recall behavior remain unverified.
 
 ## Enumerations
 
@@ -86,7 +89,7 @@ These are byte reads. Only the labels below are interpreted; other codes stay un
 
 | Parameter | Offset | Codes |
 |---|---|---|
-| DDS 1 wave selector | `0x08C0` | 1–16=panel slots 1–8 and A–H, 17=Sine, 18=Saw, 19=Square, 20=Triangle, 21=Noise, 41/46/47=Wave 25/30/31 |
+| DDS 1 wave selector | `0x08C0` | 1–16=panel slots 1–8 and A–H, 17=Sine, 18=Saw, 19=Square, 20=Triangle, 21=Noise, 33/35/36/39/40/41/46/47=Wave 17/19/20/23/24/25/30/31 |
 | DDS 1 Super mode | `0x08C1` | 0=Off, 1=Half, 2=On |
 | DDS 1 range | `0x08CC` | 0=64′, 1=32′, 2=16′, 3=8′, 4=4′, 5=2′ |
 | DDS 2 range | `0x08CD` | 0=LFO, 1=32′, 2=16′, 3=8′, 4=4′, 5=2′ |
@@ -98,12 +101,15 @@ These are byte reads. Only the labels below are interpreted; other codes stay un
 | VCA dynamics | `0x8DF` | 0=Off, 1=Half, 2=On |
 | VCA source | `0x8E0` | 0=ENV 2, 1=Gate, 2=Gate + release |
 | Filter keytracking | `0x8DE` | 0=Off, 1=Half, 2=On |
-| LFO 1 waveform | `0x8F5` | 0=Triangle, 1=Square, 2=Random, 3=Saw, 4=HF, 5=HF TRK |
+| LFO 1 waveform | `0x8F5` | 0=Triangle, 1=Square, 2=Random, 3=Saw, 4=HF, 5=HF TRK. Require normal and tracking flags at `0x8C8–9` to agree |
+| LFO 2 DDS enabled | `0x8E7` | 0=Off, 1=On |
+| LFO 2 VCF enabled | `0x8C5` | 0=Off, 1=On from revision 4 |
+| LFO 2 VCA enabled | `0x8CB` | 0=Off, 1=On from revision 6 |
 | Chorus | `0x4B62` | 0=Off, 1=I, 2=II, 3=I + II |
 | Voice assignment | `0x08F8` | 0=Poly 1, 1=Solo, 2=Legato, 3=Unison, 4=Poly 2 |
 | Binaural | `0x4B60` | 0=Off, 1=On |
-| Unison size | `0x4B61` | 1=6 voices, 2=Octave, 3=Octave + fifth, 4=Major chord. Code 0 unconfirmed |
-| Octave | `0x08E3` | 0–4=−2 to +2. No +2 sample |
+| Unison size | `0x4B61` | 0=3 voices, 1=6 voices, 2=Octave, 3=Octave + fifth, 4=Major chord |
+| Octave | `0x08E3` | 0–4=−2 to +2 |
 | Clock sync | `0x08E8` | 0=Off, 1=On. Read first block only |
 | Arp range | `0x08EA` | 0, 12, 24, 36=1 to 4 octaves |
 | Arp mode | `0x08EC` | 0=Up, 1=Down, 2=Up + down, 3=Random, 4=Sequence |
@@ -127,6 +133,6 @@ The three detailed references agree on all 36 enumeration readings. Additional l
 
 ## Unresolved
 
-Four fields carry tentative labels. LFO 1 and 2 delays (`0x11C` and `0x126`) provide approximate travel. The LFO 1 mode flags (`0x8D2–3`) suggest Free, Once and Reset for raw 0, 256 and 1 respectively. In HF modes the corresponding labels are Norm, DDS 1 and DDS 2. These flags and swing (one byte at `0x8EB`) have no assigned panel position. See the [inventory](COVERAGE.md) for the other gaps.
+Six fields carry tentative labels. Revision 8 stores possible ENV 1 and ENV 2 decay holds at `0x110` and `0xF2`. Arp Hold at `0x8EE` and linked sequence at `0x8F9` are possible single-byte settings. The LFO 1 mode flags (`0x8D2–3`) suggest Free, Once and Reset for raw 0, 256 and 1 respectively. In HF modes the corresponding labels are Norm, DDS 1 and DDS 2. These readings and swing (one byte at `0x8EB`) have no assigned panel position. See the [inventory](COVERAGE.md) for the other gaps.
 
 The reader shows nonzero [saved modulation amounts](RESEARCH.md#saved-modulation-amounts) for recognized rows. Active routing, exact physical scales and the meaning of all six internal blocks remain open. Independent control-by-control saves or the vendor format would help distinguish the remaining hypotheses.
