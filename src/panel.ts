@@ -1,6 +1,6 @@
 import {destinations, sources} from './desktop.ts';
 import {chassis, hardwareDefs, fader, key, knob, lamp, lever, repeat} from './hardware.ts';
-import type {Patch} from './patch.ts';
+import type {Patch, Value} from './patch.ts';
 
 export type Mode = 'panel' | 'shift' | 'mod';
 export type PanelState = {mode:Mode; values:boolean; manual:boolean; route:number; showAmount?:boolean; resting?:boolean};
@@ -27,23 +27,28 @@ export function amountLights(raw:number) {
   return keys.map((_,i)=>raw<0 ? i>=8-count && i<8 : i>=8 && i<8+count);
 }
 
-export function selectRoute(p:Patch, index:number, end:'source'|'destination', name:string) {
+type Amount=Patch['amounts'][number];
+// A keyboard patch and a Desktop patch can give key 8 different meanings. The wheel has no numbered key.
+const sourceKey=(a:Amount)=>a.offset<0xce0 ? (a.offset & 15)>>1 : -1;
+export function selectRoute(p:Patch, index:number, end:'source'|'destination'|'target', name:string|number) {
   const route=p.amounts[index];
   const other=end==='source'?'destination':'source';
-  if(route && route[end]!==name) {
-    const pair=p.amounts.findIndex(a=>a[end]===name && a[other]===route[other]);
+  const matches=(a:Amount)=>end==='target' ? targetOf(a.destination)===name :
+    typeof name==='number' ? sourceKey(a)===name : a[end]===name;
+  if(route && !matches(route)) {
+    const pair=p.amounts.findIndex(a=>matches(a) && a[other]===route[other]);
     if(pair>=0) return pair;
   }
-  return moveRoute(p,index,1,a=>a[end]===name);
+  return moveRoute(p,index,1,matches);
 }
 
 const routeTargets:Record<string,string> = {
   'LFO 1 rate':'lfo1.rate','Cross mod':'dds.cross','ENV 1 decay':'env1.decay','ENV 2 release':'env2.release',
   'Filter resonance':'filter.resonance','Delay time':'delay.time','Delay feedback':'delay.feedback','LR phase':'lfo1.phase',
-  'DDS 2 tune':'dds2.tune','Delay level':'delay.level','ENV 1 attack':'env1.attack','ENV 1 sustain':'env1.sustain',
-  'ENV 1 release':'env1.release','ENV 2 attack':'env2.attack','ENV 2 sustain':'env2.sustain','Filter cutoff':'filter.cutoff',
+  'DDS 2 tune':'dds2.tune','Delay level':'delay.level','ENV 1 attack':'env1.attack','ENV 1 attack hold':'env1.attack','ENV 1 sustain':'env1.sustain',
+  'ENV 1 release':'env1.release','ENV 2 attack':'env2.attack','ENV 2 decay':'env2.decay','ENV 2 sustain':'env2.sustain','Filter cutoff':'filter.cutoff',
   'Filter envelope amount':'filter.env','Filter LFO 1 amount':'filter.lfo','Filter DDS 2 amount':'filter.dds2',
-  'VCA LFO 1 amount':'amp.lfo','LFO 2 rate':'lfo2.rate','PW / detune':'dds1.detune','Oscillator mix':'mix.balance',
+  'VCA LFO 1 amount':'amp.lfo','LFO 2 rate':'lfo2.rate','LFO 2 delay':'lfo2.delay','PW / detune':'dds1.detune','Oscillator mix':'mix.balance',
 };
 export const targetOf = (destination:string) => routeTargets[destination];
 
@@ -118,6 +123,17 @@ function button(x:number,y:number,w:number,h:number,label:string,action:string,a
 }
 
 type PanelData=Pick<Patch,'amounts'|'bank'|'slot'|'values'>;
+function panelReading(v:Value) {
+  if(v.raw===null) return 'N/A';
+  if(v.estimate!==undefined) {
+    if(v.definition.kind==='raw' && v.definition.legacy) return String(v.raw);
+    const input=v.mirror!==undefined && v.definition.max ? Math.round(v.estimate*v.definition.max) : v.raw;
+    return '~'+input;
+  }
+  if(v.mirror!==undefined) return 'Conflict';
+  if(v.definition.kind==='candidate') return '?';
+  return v.code!==undefined ? v.text.replace(/ octaves?$/, ' oct') : String(v.raw);
+}
 export const setup:PanelData={amounts:[],bank:null,slot:null,values:[]};
 
 export function stage(p:PanelData,state:PanelState) {
@@ -146,7 +162,12 @@ export function panelControls(p:PanelData,state:PanelState) {
   const setting=(id:string)=>params.get(id)?.code??null;
   const split=params.get('mix.split');
   if(!manual && split && setting('dds2.mode')===1 && setting('dds2.range')) params.set('mix.balance',split);
+  const hold=params.get('env1.hold');
+  if(!manual && hold && route?.destination==='ENV 1 attack hold') params.set('env1.attack',hold);
+  const panUnknown=(id:string)=>id==='lfo1.phase' && setting('voice.binaural')===0;
+  const pitchConflict=params.get('lfo2.pitch')?.mirror!==undefined;
   const level=(id:string)=>{
+    if(panUnknown(id)) return null;
     const v=params.get(id);
     return v?.estimate??v?.normalized??null;
   };
@@ -159,7 +180,8 @@ export function panelControls(p:PanelData,state:PanelState) {
 
     const glow = active || secondary ? `<rect x="${1-w/2}" y="${-h/2}" width="${w-2}" height="${h}" rx="6" fill="#ff6726" fill-opacity=".16" stroke="#ff6328" stroke-width="3"/>`:'';
     const dot = routed && !active ? lamp(0,-h/2+4,true,4):'';
-    const label = secondary || (v && !manual ? name+' · '+v.text : name);
+    const uncertainTarget=id==='lfo2.dds' && pitchConflict;
+    const label = secondary || (v && !manual ? name+' · '+v.text+(uncertainTarget?' · Pitch coefficients disagree':'') : name);
     const act = secondary && id!=='manual' ? 'shift:'+id : routed ? 'target:'+id : action??(v?'detail:'+v.definition.id:'');
     const node=button(x,y,w,h,label,act,glow+art+dot,id);
     if (secondary || active || routed || id==='shift' || id==='assign' || id==='amount') focus+=node;
@@ -176,11 +198,11 @@ export function panelControls(p:PanelData,state:PanelState) {
       if(label) overlay+=badge(x,y+(position!>.5?31:-31),label,false,46);
     }
     else if(values && v) {
-      const reading=v.estimate!==undefined?'~'+(v.mirror??v.raw):v.mirror!==undefined?'Conflict':v.raw===null?'N/A':
-        v.definition.kind==='candidate'?'?':v.code!==undefined?v.text.replace(/ octaves?$/, ' oct'):String(v.raw);
+      const unknown=panUnknown(id) || uncertainTarget;
+      const reading=unknown?'?':panelReading(v);
       const pos=level(id);
       const dy=h>100 ? (pos===null?0:pos>.5?31:-31) : h/2-6;
-      overlay+=badge(x,y+dy,reading,v.confidence==='unknown',h>100?46:Math.min(w+6,75));
+      overlay+=badge(x,y+dy,reading,unknown||v.confidence==='unknown',h>100?46:Math.min(w+6,75));
     }
   }
   for(const [id,x,y,init] of sliders) {
@@ -198,14 +220,16 @@ export function panelControls(p:PanelData,state:PanelState) {
     if(code!==null && id==='dds1.wave') angle=code<=16 || code>21?75:angles[code-17]??null;
     else if(code!==null && (id.endsWith('.wave') || id.endsWith('.range'))) angle=angles[code]??null;
     const minimum=id.endsWith('.wave') || id.endsWith('.range') ? angles[0]! : -150;
-    part(id,x,y,70,70,knob(resting?minimum:manual?init:angle,id==='master'||id==='arp.tempo',false,!manual && params.get(id)?.estimate!==undefined));
+    const master=id==='master';
+    const position=resting || (master && !p.values.length) ? minimum : manual || master ? init : angle;
+    part(id,x,y,70,70,knob(position,master||id==='arp.tempo',false,!manual && params.get(id)?.estimate!==undefined));
   }
   const stack=(n:number,lit:number,x:number,step=16.7)=>repeat(n,i=>lamp(x,(i-(n-1)/2)*step,lit<0&&!manual?null:lit===i,5.1));
   const defaultOn=manual?true:null, defaultOff=manual?false:null;
   const toggle=(id:string,init=false)=>manual?init:setting(id)===null?null:setting(id)===1;
   const trigger=setting('lfo2.mode'), dds=setting('lfo2.dds'), range=setting('arp.range');
   part('lfo2.mode',122,733,46,66,key(manual || trigger===null?[defaultOn,defaultOn]:trigger===0?[false,false]:[true,null]));
-  part('lfo2.dds',383,733,46,66,key(manual || dds===null?[defaultOn,defaultOn]:[dds!==2,dds!==0]));
+  part('lfo2.dds',383,733,46,66,key(manual || dds===null || pitchConflict?[defaultOn,defaultOn]:[dds!==2,dds!==0]));
   part('lfo2.vcf',439,733,46,66,key([defaultOn]));
   part('lfo2.vca',497,733,46,66,key([defaultOn]));
   part('arp.sync',676,733,46,66,key([toggle('arp.sync')]));
@@ -222,10 +246,12 @@ export function panelControls(p:PanelData,state:PanelState) {
   part('amount',439,893,72,72,knob(null,false,true),route?'amount':mod?'':'mode:mod');
   part('assign',521,893,46,66,key([mod]),'mode:mod');
   keys.forEach((label,i)=>{
-    const name=i<8?sources[i]!:destinations[i-8]!;
-    const active=mod ? (i<8?route?.source:route?.destination)===name :
+    const matches=(a:Amount)=>i<8?sourceKey(a)===i:a.destination===destinations[i-8];
+    const match=mod?p.amounts.find(matches):undefined;
+    const name=i<8?(match?.source??sources[i]!):destinations[i-8]!;
+    const active=mod ? !!route && matches(route) :
       !shifted && (i<8?p.slot===label:p.bank?.[0]===label);
-    const available=mod && p.amounts.some(a=>(i<8?a.source:a.destination)===name);
+    const available=!!match;
     const dark=i>=8;
     const x=keyX(i);
     const action=mod?(available?'pad:'+i:''):shifted?(dark?'global:'+i:''):'preset:'+i;

@@ -2,16 +2,17 @@ import {describe, test, expect} from 'bun:test';
 import {readdir} from 'node:fs/promises';
 import {resolve, join} from 'node:path';
 import {parsePatch, value, compare, byteDifferences, jsonReport, markdownReport, FILE_SIZE} from './patch.ts';
+import {synthetic} from './synthetic.ts';
 const root=resolve(import.meta.dir,'../../patch_banks');
 const factoryFiles:string[]=[];
 try {for(const bank of await readdir(root)) if(/^[a-h][12]$/i.test(bank)) for(const file of await readdir(join(root,bank))) if(file.endsWith('.s6')) factoryFiles.push(`${bank}/${file}`);} catch(error) {if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
 const read=async(path:string)=>new Uint8Array(await Bun.file(join(root,path)).arrayBuffer());
-function synthetic() {
-  const b=new Uint8Array(FILE_SIZE),v=new DataView(b.buffer),enc=new TextEncoder();
-  b.set(enc.encode('Synthetic patch'));b.set(enc.encode('SUPER6'),64);
-  v.setUint32(36,4,true);v.setUint32(40,FILE_SIZE,true);v.setUint32(44,3200,true);
-  for(let i=0;i<6;i++)b.set(enc.encode('SUPER6 PATCH'),96+i*3200);
-  return b;
+function extended() {
+  const bytes=new Uint8Array(36416);
+  bytes.set(synthetic());
+  bytes[36]=8;
+  new DataView(bytes.buffer).setUint32(40,bytes.length,true);
+  return bytes;
 }
 describe('reader',()=>{
   test('validates signatures, supported revision and complete size',()=>{
@@ -51,18 +52,53 @@ describe('reader',()=>{
       if(!labels[i]) expect(reading.code).toBeUndefined();
     }
   });
-  test('older revisions expose only the LFO 2 filter coefficient and omit the fixed cutoff',()=>{
-    const b=synthetic();
-    new DataView(b.buffer).setUint16(0x5c4,800,true);
+  test('older filter readings expose raw coefficients only when supported',()=>{
+    const b=synthetic(),v=new DataView(b.buffer);
+    v.setUint16(0x5c4,800,true);
+    v.setUint16(0x5d4,800,true);
+    v.setUint16(0x538,21496,true);
     for(const rev of [2,3]) {
       b[36]=rev;
+      b[0x8fa]=0;
+      v.setUint16(0x53a,21496,true);
       const p=parsePatch(b);
       expect(value(p,'filter.hpfCutoff').raw).toBeNull();
       expect(jsonReport(p).parameters.find(v=>v.id==='filter.hpfCutoff')).toMatchObject({raw:null,offset:null,byteLength:0});
-      expect(value(p,'lfo2.vcf')).toMatchObject({raw:800,text:'Raw 800',normalized:null,definition:{kind:'raw',offset:0x5c4}});
+      expect(value(p,'lfo2.vcf')).toMatchObject({raw:800,text:'Raw 800 · ≈2.9/10',estimate:9565/32767,normalized:null,definition:{kind:'raw',offset:0x5c4}});
+      v.setUint16(0x8fa,256,true);
+      expect(value(parsePatch(b),'filter.hpfCutoff').raw).toBeNull();
+      v.setUint16(0x8fa,1,true);
+      const fix=value(parsePatch(b),'filter.hpfCutoff');
+      expect(fix).toMatchObject({raw:21496,normalized:null,definition:{kind:'raw',offset:0x538}});
+      expect(fix.estimate).toBeUndefined();
+      v.setUint16(0x53a,0,true);
+      expect(value(parsePatch(b),'filter.hpfCutoff').raw).toBeNull();
     }
     b[36]=4;
-    expect(value(parsePatch(b),'lfo2.vcf')).toMatchObject({raw:0,normalized:0,definition:{offset:0x932}});
+    expect(value(parsePatch(b),'lfo2.vcf')).toMatchObject({raw:0,normalized:0,mirror:800,definition:{offset:0x932}});
+    expect(value(parsePatch(b),'filter.hpfCutoff').definition.offset).toBe(0x930);
+  });
+  test('recognizes both LFO 2 filter conversions without estimating absent depths',()=>{
+    const b=synthetic(),v=new DataView(b.buffer);
+    for(const [input,squared,other] of [[10026,833,879],[17562,2708,2697],[5896,261,304],[7770,478,528]] as const) {
+      v.setUint16(0x932,input,true);
+      for(const coefficient of [squared,other]) {
+        v.setUint16(0x5c4,coefficient,true);
+        expect(value(parsePatch(b),'lfo2.vcf')).toMatchObject({raw:input,confidence:'inferred',normalized:input/32767});
+      }
+    }
+    b[36]=3;
+    v.setUint16(0x5c4,5063,true);
+    expect(value(parsePatch(b),'lfo2.vcf').estimate).toBeUndefined();
+    v.setUint16(0x5d4,5063,true);
+    expect(jsonReport(parsePatch(b)).parameters.find(v=>v.id==='lfo2.vcf')).toMatchObject({raw:5063,offset:0x5c4,estimatedPosition:24063/32767});
+    for(const coefficient of [0,9387,65535]) {
+      v.setUint16(0x5c4,coefficient,true);
+      v.setUint16(0x5d4,coefficient,true);
+      const depth=value(parsePatch(b),'lfo2.vcf');
+      expect(depth.estimate).toBeUndefined();
+      expect(depth.text).toBe('Raw '+coefficient);
+    }
   });
   test('warns about unmapped modulation words without inventing a route',()=>{
     const b=synthetic();
@@ -71,6 +107,19 @@ describe('reader',()=>{
     expect(p.amounts).toHaveLength(0);
     expect(jsonReport(p).warnings[0]).toContain('0x9F4 (raw -123)');
     expect(markdownReport(p)).toContain('0x9F4 (raw -123)');
+  });
+  test('preserves competing fixed and direct modulation amounts',()=>{
+    const b=synthetic(),v=new DataView(b.buffer);
+    v.setInt16(0x968,-32768,true);
+    v.setInt16(0x9e8,-27080,true);
+    v.setInt16(0x9ea,1240,true);
+    const p=parsePatch(b);
+    expect(p.amounts.map(a=>a.raw)).toEqual([-32768,-27080,1240]);
+    expect(p.warnings).toHaveLength(1);
+    expect(jsonReport(p).warnings[0]).toContain('Aftertouch → LFO 1 rate');
+    expect(markdownReport(p)).toContain('-32768 at 0x968 and -27080 at 0x9E8');
+    v.setInt16(0x9e8,-32768,true);
+    expect(parsePatch(b).warnings).toEqual([]);
   });
   test('range and clock settings change the meaning of unchanged controls',()=>{
     const b=synthetic(),v=new DataView(b.buffer);
@@ -85,10 +134,36 @@ describe('reader',()=>{
     expect(value(synced,'dds.cross').text).toContain('DDS 2 → DDS 1');
     expect(value(synced,'delay.time').text).toContain('Dotted 1/8');
     expect(value(synced,'lfo1.rate').text).toContain('1/4');
-    expect(compare(free,synced).map(v=>v.left.definition.id)).toEqual(['dds2.range','dds2.mode','dds.cross','lfo1.rate','delay.time','arp.sync']);
+    expect(compare(free,synced).map(v=>v.left.definition.id)).toEqual(['dds2.range','dds2.mode','dds2.tune','dds.cross','lfo1.rate','delay.time','arp.sync']);
     b[0x8f5]=4; b[0x8cd]=255;
     expect(value(parsePatch(b),'lfo1.rate').text).toBe(value(free,'lfo1.rate').text);
     expect(value(parsePatch(b),'dds2.mode').confidence).toBe('unknown');
+  });
+  test('DDS 2 intervals use the saved pitch scale only in pitched ranges',()=>{
+    const b=extended();
+    const v=new DataView(b.buffer);
+    b[0x8cd]=2;
+    v.setUint16(0x914,32766,true);
+    const old=synthetic();
+    old[0x8cd]=2;
+    new DataView(old.buffer).setUint16(0x914,32766,true);
+    const short=parsePatch(old);
+    expect(value(short,'dds2.tune').text).toBe('Raw 32766 · ≈+10.08 semitones from center');
+    b[36]=7;
+    const tune=()=>value(parsePatch(b),'dds2.tune');
+    expect(tune()).toMatchObject({raw:32766,normalized:null,text:'Raw 32766 · ≈+7.00 semitones from center'});
+    v.setUint16(0x914,0,true);
+    expect(tune().text).toContain('≈-7.00');
+    v.setUint16(0x914,16383,true);
+    expect(tune().text).toContain('≈0.00');
+    v.setUint16(0x914,34123,true);
+    expect(tune().text).toBe('Raw 34123');
+    expect(tune().estimate).toBeUndefined();
+    v.setUint16(0x914,16594,true);
+    for(const range of [0,6,255]) {
+      b[0x8cd]=range;
+      expect(tune().text).toBe('Raw 16594');
+    }
   });
   test('conflicting delay words remain visible in comparisons and reports',()=>{
     const b=synthetic();
@@ -105,16 +180,106 @@ describe('reader',()=>{
     expect(compare(patch,shared)).toHaveLength(1);
     expect(markdownReport(shared)).toContain('Shared 9.3 (0 / 30459)');
   });
+  test('keeps the panel input when the captured envelope, drift or filter differs',()=>{
+    const b=synthetic(),v=new DataView(b.buffer);
+    v.setUint16(0x920,4915,true); v.setUint16(0xee,4915,true);
+    v.setUint16(0x92e,6553,true); v.setUint16(0x106,216,true);
+    v.setUint16(0x932,10026,true); v.setUint16(0x5c4,833,true);
+    const a=parsePatch(b);
+    v.setUint16(0xee,4095,true); v.setUint16(0x106,0,true); v.setUint16(0x5c4,880,true);
+    const p=parsePatch(b);
+    expect(compare(a,p).map(d=>d.left.definition.id)).toEqual(['env2.attack','lfo2.vcf','voice.drift']);
+    expect(value(p,'env2.attack')).toMatchObject({raw:4915,normalized:4915/32767,mirror:4095,confidence:'unknown'});
+    expect(value(p,'voice.drift').text).toContain('Drift depth 0');
+    expect(markdownReport(p)).toContain('Panel 1.5 · Voice base 1.2 (4095)');
+    expect(jsonReport(p).parameters.find(d=>d.id==='lfo2.vcf')).toMatchObject({raw:10026,alternateRaw:880,alternateOffset:0x5c4});
+    v.setUint16(0x4ee,9999,true);
+    expect(compare(p,parsePatch(b))).toHaveLength(0);
+  });
+  test('only estimates missing PW / detune when both early Super spreads agree',()=>{
+    const b=synthetic(),v=new DataView(b.buffer);
+    const detune=()=>value(parsePatch(b),'dds1.detune');
+    b[36]=2; b[0x8c1]=1;
+    v.setUint16(0xea,24917,true);
+    v.setUint16(0xca,17,true);
+    expect(detune().estimate).toBeUndefined();
+    v.setUint16(0xda,17,true);
+    expect(detune()).toMatchObject({raw:0,mirror:24917,estimate:17066.5/32767,confidence:'unknown'});
+    expect(detune().text).toContain('≈5.2/10');
+    b[0x8c1]=0;
+    expect(detune().estimate).toBeUndefined();
+    b[0x8c1]=1; b[36]=4;
+    expect(detune().estimate).toBeUndefined();
+    for(const input of [17066,17067]){
+      v.setUint16(0x92c,input,true);
+      expect(detune().mirror).toBeUndefined();
+    }
+  });
+  test('checks the bend coefficients only for a known destination',()=>{
+    const b=synthetic(),v=new DataView(b.buffer);
+    const bend=()=>value(parsePatch(b),'voice.bend');
+    v.setUint16(0x900,17804,true);
+    expect(bend()).toMatchObject({raw:17804,mirror:0,confidence:'unknown'});
+    expect(bend().text).toContain('Bend coefficients 0 / 0');
+    v.setUint16(0x3c0,331,true);
+    expect(bend().text).toContain('Bend coefficients 331 / 0');
+    b[0x8fd]=1;
+    expect(bend().mirror).toBeUndefined();
+    b[0x8fc]=1;
+    expect(bend().mirror).toBeUndefined();
+    b[0x8fd]=0;
+    v.setUint16(0x3c0,0,true); v.setUint16(0x3c2,331,true);
+    expect(bend().mirror).toBeUndefined();
+  });
+  test('checks the stored delay level against shared time and feedback',()=>{
+    const b=synthetic(),v=new DataView(b.buffer);
+    const level=()=>value(parsePatch(b),'delay.level');
+    v.setUint16(0x928,26236,true); v.setUint16(0x4b82,7845,true); v.setUint16(0x4b84,11601,true);
+    v.setUint16(0x4b80,25050,true); v.setUint16(0x4c80,25050,true);
+    expect(level().text).toContain('Stored level 25050 (expected 26096)');
+    v.setUint16(0x4b82,5230,true);
+    expect(level().mirror).toBeUndefined();
+    v.setUint16(0x928,12586,true); v.setUint16(0x4b82,1649,true); v.setUint16(0x4b84,30459,true);
+    v.setUint16(0x4b80,10199,true); v.setUint16(0x4c80,10199,true);
+    expect(level().mirror).toBeUndefined();
+  });
+  test('checks synced selectors against base times only when the clock applies',()=>{
+    const b=synthetic(),v=new DataView(b.buffer);
+    b[0x8e8]=1; v.setUint16(0x4b96,8423,true);
+    v.setUint16(0x924,23096,true); v.setUint16(0x11a,13240,true);
+    v.setUint16(0x926,21794,true); v.setUint16(0x4b82,5471,true);
+    const p=parsePatch(b);
+    expect(value(p,'delay.time').text).toContain('Dotted 1/8 · Stored ≈ 1/8');
+    expect(value(p,'lfo1.rate').text).toContain('Dotted 1/16 · Stored raw 13240');
+    b[0x8f5]=5;
+    expect(value(parsePatch(b),'lfo1.rate').mirror).toBeUndefined();
+    b[0x8f5]=0; b[0x8e8]=0;
+    expect(value(parsePatch(b),'delay.time').mirror).toBeUndefined();
+    b[0x8e8]=1; b[36]=2;
+    v.setUint16(0x924,21383,true); v.setUint16(0x11a,14630,true);
+    v.setUint16(0x4b96,8497,true);
+    expect(value(parsePatch(b),'lfo1.rate').mirror).toBeUndefined();
+  });
   test('the LFO 1 rate and phase describe the selected mode',()=>{
     const b=synthetic();
     b[0x8f5]=2;
     new DataView(b.buffer).setUint16(0x924,32767,true);
     const random=parsePatch(b);
-    expect(value(random,'lfo1.phase').text).toContain('Pan spread');
+    expect(value(random,'lfo1.phase').text).toContain('Pan spread unknown');
     expect(value(random,'lfo1.rate').text).toBe('10.0');
     b[0x8c4]=1; b[0x4b60]=1;
     expect(value(parsePatch(b),'lfo1.rate').text).toContain('White noise');
     expect(value(parsePatch(b),'lfo1.phase').text).toBe('0.0');
+  });
+  test('identical LFO 2 rates give the same estimated knob position across layouts',()=>{
+    for (const rev of [2,3,4,5,7,8]) {
+      const b=new Uint8Array(rev<7?FILE_SIZE:36416),v=new DataView(b.buffer);
+      b.set(synthetic()); b[36]=rev; v.setUint32(40,b.length,true);
+      v.setUint16(0x124,15991,true);
+      expect(value(parsePatch(b),'lfo2.rate')).toMatchObject({raw:15991,normalized:null,estimate:15991/20479});
+      v.setUint16(0x124,20480,true);
+      expect(value(parsePatch(b),'lfo2.rate').estimate).toBeUndefined();
+    }
   });
   test('partial LFO 2 labels preserve differences in the possible aftertouch flag',()=>{
     const b=synthetic();
@@ -151,10 +316,65 @@ describe('reader',()=>{
       expect(value(parsePatch(b),'dds1.wave').text).toBe('Wave '+(code-16));
     }
     b[0x8c0]=21;
-    expect(value(parsePatch(b),'dds1.wave').code).toBeUndefined();
+    expect(value(parsePatch(b),'dds1.wave').text).toBe('Noise');
     b[0x8c0]=42;b[0x8c1]=3;
     expect(value(parsePatch(b),'dds1.wave').text).toBe('Unknown (42)');
     expect(value(parsePatch(b),'dds1.super').confidence).toBe('unknown');
+  });
+  test('reports signed revision 8 VCA input separately from pitch and trigger flags',()=>{
+    const b=extended(),v=new DataView(b.buffer);
+    v.setInt16(0x934,-5273,true);
+    v.setInt16(0x5c6,-1582,true);v.setInt16(0x5d6,-1582,true);
+    v.setUint16(0x902,24341,true);
+    const p=parsePatch(b);
+    expect(jsonReport(p).parameters.find(d=>d.id==='lfo2.vca')).toMatchObject({
+      signed:true,offset:0x934,raw:-5273,value:'Raw -5273 · VCA coefficient -1582',
+    });
+    expect(value(p,'lfo2.pitch')).toMatchObject({mirror:0,raw:24341,confidence:'unknown'});
+    v.setUint16(0x5c0,873,true); v.setUint16(0x5c2,873,true);
+    expect(value(parsePatch(b),'lfo2.pitch').mirror).toBeUndefined();
+    b[36]=7;
+    expect(value(parsePatch(b),'lfo2.vca').raw).toBeNull();
+    expect(value(parsePatch(synthetic()),'lfo2.vca').raw).toBeNull();
+  });
+  test('identifies wheel to mix only when every stored voice agrees',()=>{
+    const b=extended(),v=new DataView(b.buffer);
+    v.setInt16(0x8dd6,-24472,true);
+    for(let i=0;i<6;i++)v.setInt16(0x3be+i*3200,-24472,true);
+    expect(parsePatch(b).amounts).toEqual([{source:'Mod wheel',destination:'Oscillator mix',offset:0x8dd6,raw:-24472,amount:-24472/4096}]);
+    v.setInt16(0x3be+5*3200,0,true);v.setInt16(0x8dd4,132,true);
+    const p=parsePatch(b);
+    expect(p.amounts).toHaveLength(0);
+    expect(p.warnings).toEqual([expect.stringContaining('0x8DD4'),expect.stringContaining('0x8DD6')]);
+  });
+  test('distinguishes source 8 by its matching local or shared coefficient',()=>{
+    const b=synthetic(),v=new DataView(b.buffer);
+    v.setInt16(0x96e,9407,true);
+    const label=()=>parsePatch(b).amounts[0]!.source;
+    expect(label()).toBe('Source 8');
+    for(let i=0;i<6;i++)v.setInt16(0x81a+i*3200,9407,true);
+    expect(label()).toBe('Note number');
+    for(let i=0;i<6;i++)v.setInt16(0x41a+i*3200,9407,true);
+    expect(label()).toBe('Source 8');
+    v.setInt16(0x81a,0,true);
+    expect(label()).toBe('Bend right');
+    v.setInt16(0x96e,0,true);v.setInt16(0x9be,-8192,true);v.setInt16(0x4c42,-2048,true);
+    expect(label()).toBe('Bend right');
+  });
+  test('checks documented panel settings and leaves disputed mode names tentative',()=>{
+    const b=synthetic(),v=new DataView(b.buffer);
+    v.setUint16(0x116,18416,true); v.setUint16(0x90a,24550,true);
+    v.setUint16(0x8d2,1,true); b[0x8f5]=4;
+    v.setInt16(0xbb4,-20443,true); v.setInt16(0xc76,-57,true);
+    const p=parsePatch(b);
+    expect(value(p,'env1.hold').normalized).toBe(18416/32767);
+    expect(value(p,'dds.lfo').normalized).toBe(24550/32767);
+    expect(value(p,'lfo1.mode')).toMatchObject({text:'DDS 2? (1)',confidence:'unknown'});
+    expect(p.amounts.map(a=>[a.source,a.destination])).toEqual([['ENV 1','ENV 2 decay'],['Velocity','LFO 2 delay']]);
+    b[0x8f5]=2;
+    expect(value(parsePatch(b),'lfo1.mode').text).toBe('Reset? (1)');
+    b[0x8d3]=1;
+    expect(value(parsePatch(b),'lfo1.mode').text).toBe('Candidate 257');
   });
 });
 describe.skipIf(!factoryFiles.length)('supplied factory corpus',()=>{
@@ -200,5 +420,13 @@ describe.skipIf(!factoryFiles.length)('supplied factory corpus',()=>{
     const p=parsePatch(await read('e1/p3_Canada_MJ.s6'));
     expect(['dds1.wave','dds2.mode','filter.hpf','filter.source'].map(id=>value(p,id).text)).toEqual(['Wave C','Normal','Fix','ENV 1']);
     expect(['dds2.tune','filter.cutoff','filter.resonance'].map(id=>value(p,id).raw)).toEqual([15639,6991,2565]);
+  });
+  test('additional published factory examples agree on oscillators and pedal routing',async()=>{
+    const jupiter=parsePatch(await read('e1/p5_Jupiter_Res_MJ.s6'));
+    expect(['dds1.wave','dds1.range','dds2.wave'].map(id=>value(jupiter,id).text)).toEqual(['Saw','8′','Triangle']);
+    const strings=parsePatch(await read('a1/p5_oscillatorfestStrings_GH.s6'));
+    expect(value(strings,'dds1.wave').text).toBe('Saw');
+    const sweep=parsePatch(await read('c1/p4_SadSweep_Pads_DZ.s6'));
+    expect(sweep.amounts).toContainEqual(expect.objectContaining({source:'Pedal/CV',destination:'Cross mod',raw:25827}));
   });
 });

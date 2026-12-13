@@ -36,38 +36,56 @@ export function parsePatch(input: Uint8Array, filename = 'patch.s6'): Patch {
   const slot = /^p([1-8])(?:_|\.)/i.exec(leaf)?.[1] ?? null;
   const warnings: string[] = [];
   const values = definitions.map((definition): Value => {
-    if (version < 4 && definition.before4 !== undefined) {
-      if (!definition.before4) return {definition, raw: null, normalized: null, text: 'Unknown', confidence: 'unknown'};
-      definition = {...definition, ...definition.before4, kind: 'raw', max: undefined};
+    if (definition.since!==undefined && version<definition.since) {
+      if (!definition.legacy || (definition.legacy.when && !definition.legacy.when(view))) {
+        return {definition, raw: null, normalized: null, text: 'Unknown', confidence: 'unknown'};
+      }
+      const {offset,note,position} = definition.legacy;
+      definition = {...definition, offset, note, position, kind: 'raw', max: undefined, mirror:undefined, check:undefined};
     }
-    const raw = width(definition) === 1 ? view.getUint8(definition.offset) : view.getUint16(definition.offset, true);
+    const raw = width(definition) === 1 ? view.getUint8(definition.offset)
+      : definition.signed ? view.getInt16(definition.offset,true) : view.getUint16(definition.offset,true);
     const position = definition.position?.(raw, view);
     const estimate = position !== undefined && position >= 0 && position <= 1 ? position : undefined;
-    if (definition.kind === 'candidate') return {definition,raw,estimate,normalized:null,text:`Candidate ${raw}`,confidence:'unknown'};
+    if (definition.kind === 'candidate') {
+      const label=definition.context?.(raw,view);
+      return {definition,raw,estimate,normalized:null,text:label ? `${label}? (${raw})` : `Candidate ${raw}`,confidence:'unknown'};
+    }
     if (definition.kind === 'enum') {
       const {labels, pair} = definition;
       const code = pair ? pair.findIndex(entry => Array.isArray(entry) ? entry.includes(raw) : entry === raw) : raw;
       const text = typeof labels === 'function' ? labels(code, view) : labels?.[code];
       return {definition, raw, code: text ? code : undefined, normalized: null, text: text ?? `Unknown (${raw})`, confidence: text ? 'inferred' : 'unknown'};
     }
-    if (definition.kind === 'raw') return {definition, raw, estimate, normalized: null, text: `Raw ${raw}`, confidence: 'inferred'};
-    const max = definition.max!;
-    if (definition.mirror !== undefined) {
-      const mirror = view.getUint16(definition.mirror, true);
-      if (mirror !== (definition.expected?.(raw) ?? raw)) {
-        const copy = definition.copy === undefined ? undefined : view.getUint16(definition.copy, true);
-        const shared = raw === 0 && mirror === copy && mirror <= max;
-        const reading = shared ? `Shared ${(mirror * 10 / max).toFixed(1)}` : 'Unknown';
-        return {definition, raw, mirror, copy, normalized:null, estimate:shared ? mirror / max : undefined,
-          text:`${reading} (${raw} / ${mirror})`, confidence:'unknown'};
-      }
+    const hint = estimate===undefined ? '' : ' · ≈'+(estimate*10).toFixed(1)+'/10';
+    if (definition.kind === 'raw') {
+      const context = definition.context?.(raw,view);
+      return {definition, raw, estimate, normalized: null,
+        text: `Raw ${raw}`+(context ? ' · '+context : '')+(definition.legacy ? hint : ''), confidence: 'inferred'};
     }
+    const max = definition.max!;
     if (raw > max) {
       warnings.push(`${definition.group} / ${definition.name}: raw value ${raw} is outside the inferred 0–${max} range.`);
       return {definition, raw, normalized: null, text: `Unknown (${raw})`, confidence: 'unknown'};
     }
     const context = definition.context?.(raw, view);
-    const text = (raw * 10 / max).toFixed(1) + (context ? ` · ${context}` : '');
+    const text = (raw * 10 / max).toFixed(1) + (context ? ' · ' + context : '');
+    if (definition.mirror !== undefined) {
+      const mirror = view.getUint16(definition.mirror, true);
+      if (definition.copy !== undefined && mirror !== raw) {
+        const copy = view.getUint16(definition.copy, true);
+        const shared = raw === 0 && mirror === copy && mirror <= max;
+        const reading = shared ? `Shared ${(mirror * 10 / max).toFixed(1)}` : 'Unknown';
+        return {definition, raw, mirror, copy, normalized:null, estimate:shared ? mirror / max : undefined,
+          text:`${reading} (${raw} / ${mirror})`, confidence:'unknown'};
+      }
+      // The panel input can be known even when the saved voice used a different value.
+      const difference = definition.check?.(raw,mirror,view);
+      if (difference) {
+        return {definition,raw,mirror,normalized:raw/max,estimate,
+          text:`Panel ${text} · ${difference}${hint}`,confidence:'unknown'};
+      }
+    }
     return {definition, raw, normalized: raw / max, estimate, text, confidence: 'inferred'};
   });
   // These are stored cycles, not a simulation of the audible patch or its selected LFO mode.
@@ -98,7 +116,7 @@ export function jsonReport(p: Patch) {
       alternateRaw: v.mirror, alternateOffset: v.definition.mirror, copyRaw: v.copy, copyOffset: v.definition.copy,
       maximum: v.raw === null ? null : v.definition.max ?? null, estimatedPosition: v.estimate,
       offset: v.raw === null ? null : v.definition.offset, byteLength: v.raw === null ? 0 : width(v.definition),
-      confidence: v.confidence, note: v.definition.note,
+      signed:v.definition.signed, confidence: v.confidence, note: v.definition.note,
     })),
     waves: {interpretation: 'Stored DDS 1 and LFO 1 cycles, signed 16-bit little-endian; selection/routing not established.', dds1: p.waves[0], lfo1: p.waves[1]},
     modulation: {note: matrixNote, amounts: p.amounts},

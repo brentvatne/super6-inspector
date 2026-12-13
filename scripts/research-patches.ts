@@ -46,18 +46,29 @@ const fields = [0x8c0,0x8c1,0x8db,0x8df].map(offset => ({offset:`0x${offset.toSt
 const coefficientPairs = [
   [0x97a,0x2b4], [0x97c,0x4b4], [0x9ca,0x4be4], [0x9cc,0x4c64], [0x9ce,0x4c44],
   [0xc28,0x33c], [0xc26,0x1bc], [0xc24,0x73c], [0xc48,0x308], [0xc44,0x708], [0xc52,0x616],
+  [0xbb4,0x6f0], [0xc76,0x1a6],
 ] as const;
 const shortFiles = corpus.filter(p => p.bytes.length === 36224);
 const records = corpus.flatMap(({view,bytes})=>Array.from({length:6},(_,i)=>({
-  bytes, word:(offset:number)=>view.getInt16(offset+i*3200,true),
+  bytes, byte:(offset:number)=>view.getUint8(offset+i*3200), word:(offset:number)=>view.getInt16(offset+i*3200,true),
 })));
 const gainRecords=records.filter(r=>r.bytes[36]!>2);
 const tracking=records.filter(r=>r.bytes[0x8fb]===1);
 const fixed=corpus.filter(p=>p.bytes[36]!>=4 && p.bytes[0x8fa]===1);
 const withDepth=corpus.filter(p=>p.bytes[36]!>=4);
+const earlier=corpus.filter(p=>p.bytes[36]!<4);
+const attackDifferences=records.filter(({word})=>word(0x920)!==word(0xee));
 const nonzeroCells=corpus.map(p=>Array.from({length:(0xce0-0x960)/2},(_,i)=>0x960+i*2)
   .filter(offset=>p.view.getInt16(offset,true)!==0));
-// Fit the other LFO words without using the disputed drift depth or the delay under test.
+const extension=corpus.flatMap(({bytes,view})=>{
+  const words=[];
+  for(let offset=0x8d80;offset<bytes.length;offset+=2) {
+    const raw=view.getInt16(offset,true);
+    if(raw) words.push({offset,raw,mixMatches:Array.from({length:6},(_,i)=>view.getInt16(0x3be+3200*i,true)===raw).filter(Boolean).length});
+  }
+  return words;
+});
+// Fit the other LFO words without using the disputed drift depth or the word under test.
 function testDrift(heldOut:number) {
   const inputs=[0x11a,0x11c,0x124,0x126].filter(a=>a!==heldOut);
   let unique=0, nonzero=0, matches=0, delayTime=0, zeroWithDefault=0;
@@ -85,9 +96,53 @@ function testDrift(heldOut:number) {
   }
   return {heldOut:'0x'+heldOut.toString(16),unique,nonzero,zeroWithDefault,matches,delayTime};
 }
-const square=new Set(Array.from({length:1024},(_,i)=>Math.min(32767,Math.round(32768*(Math.max(0,i-20)/983)**2))));
+const squares=Array.from({length:1024},(_,i)=>Math.min(32767,Math.round(32768*(Math.max(0,i-20)/983)**2)));
+const square=new Set(squares);
 const fineGrid=Array.from({length:128},(_,i)=>258*i);
 const longRates=corpus.filter(p=>p.bytes.length===36416).map(p=>p.view.getUint16(0x124,true)).filter(x=>x!==15991);
+const filterPairs=withDepth.map(({view,source,bytes})=>{
+  const input=view.getUint16(0x932,true), coefficient=view.getInt16(0x5c4,true);
+  const x=Math.max(0,((input>>5)-20)/983);
+  const q=Math.min(32767,Math.round(32768*x*x));
+  return {source,revision:bytes[36]!,input,coefficient,squared:coefficient===(18773*q>>16)};
+});
+// For each input x, look for an integer depth d in 1..9386 with x² <= k*d < (x+1)².
+// The largest input bounds k below. The smallest gives short intervals to test.
+function filterFactors(inputs:number[]) {
+  if (!inputs.length) return [];
+  const low=Math.ceil(Math.max(...inputs)**2/9386), smallest=Math.min(...inputs);
+  const high=(smallest+1)**2-1, factors:number[]=[];
+  for(let d=1;d<=9386 && d*low<=high;d++){
+    for(let k=Math.max(low,Math.ceil(smallest**2/d));k*d<=high;k++){
+      if(inputs.every(x=>k*Math.ceil(x*x/k)<(x+1)**2)) factors.push(k);
+    }
+  }
+  return factors;
+}
+const filterInputs=[...new Set(filterPairs.map(p=>p.input).filter(Boolean))];
+const pre8Inputs=[...new Set(filterPairs.filter(p=>p.revision<8).map(p=>p.input).filter(Boolean))];
+const inverse=(depth:number)=>Math.floor(Math.sqrt(depth*114370));
+const exceptions=filterPairs.filter(p=>!p.squared);
+const earlyWords=earlier.map(p=>p.view.getInt16(0x5c4,true));
+const reserved=new Set([...exceptions.map(p=>p.input),...earlyWords.map(inverse)]);
+const factoryInputs=[...new Set(filterPairs.filter(p=>p.source==='factory' && p.input && !reserved.has(p.input)).map(p=>p.input))];
+const synced=corpus.filter(p=>p.bytes[0x8e8]===1);
+const syncedLfo=synced.filter(p=>p.bytes[0x8f5]!<4);
+const delayBeats=[1/12,3/32,1/8,1/6,3/16,1/4,1/3,3/8,1/2,2/3,3/4,1,4/3,3/2,2,8/3];
+const lfoBeats=[32,16,8,4,...delayBeats.slice(3,15).reverse()];
+// Newer saves can retain an unrelated base at 0xC2. Compare the two oscillators in each captured voice.
+const tuneErrors=corpus.filter(p=>p.bytes[0x8cd]).map(({view,bytes})=>{
+  const r=bytes[0x8cd]!, x=view.getUint16(0x914,true)-16384;
+  const long=bytes.length===36416;
+  const deltas=Array.from({length:12},(_,i)=>{
+    const offset=0x4c0+(i>>1)*3200+(i%2)*16;
+    return view.getInt16(offset+2,true)-view.getInt16(offset,true)-2048*(r-bytes[0x8cc]!);
+  }).sort((a,b)=>a-b);
+  const observed=long ? (deltas[5]!+deltas[6]!)/2 : view.getInt16(0xc2,true)-2048*r;
+  const shortError=observed-6827-Math.floor(21*x/200);
+  const longError=observed-6780-Math.floor(729*x/10000);
+  return {long,error:long?longError:shortError,swapped:long?shortError:longError};
+});
 const crossChecks = {
   drive:[0,1,2].map(code=>{
     const files=corpus.filter(p=>p.bytes[0x8db]===code);
@@ -101,6 +156,38 @@ const crossChecks = {
       word(0x738+2*i)===(word(0x6c4+16*i)*3>>2) && word(0x838+2*i)===(word(0x7c4+16*i)>>1))).length,
     fixedInputs:count(fixed.map(p=>p.view.getUint16(0x930,true))),
     fixedPrediction:fixed.filter(({view})=>10813+(21955*view.getUint16(0x930,true)>>15)===view.getInt16(0x538,true)).length,
+    earlierFixed:count(earlier.filter(p=>p.view.getUint16(0x8fa,true)===1).map(p=>p.view.getInt16(0x538,true))),
+    bend:records.filter(({bytes,word})=>[0x438,0x43a,0x4b8,0x4ba].every(a=>word(a)===bytes[0x8fb]!*word(0x3c4))).length,
+  },
+  env2Attack:{
+    files:corpus.filter(({view})=>view.getInt16(0x920,true)!==view.getInt16(0xee,true)).length,
+    differences:attackDifferences.length,
+    voiceMatches:attackDifferences.filter(({word})=>word(0x4ee)===word(0xee)).length,
+  },
+  attackHold:{
+    positive:corpus.filter(p=>p.view.getInt16(0x116,true)>0).length,
+    copied:records.filter(({word})=>word(0x116)===word(0x516)).length,
+    modulated:corpus.filter(({view})=>Array.from({length:8},(_,i)=>view.getInt16(0xc50+2*i,true)).some(Boolean)).length,
+  },
+  ddsLfoPitch:records.filter(({word})=>{
+    const x=Math.max(0,((word(0x90a)>>3)-81)/3933);
+    const depth=18678*Math.min(32767,Math.round(32768*x**3))>>15;
+    return word(0xe8)===depth && word(0x4e8)===depth;
+  }).length,
+  lfo1Flags:records.filter(({byte})=>{
+    const wave=byte(0x8f5);
+    return wave<=5 && byte(0x8c8)===(wave<4?255:0) && byte(0x8c9)===(wave===5?255:0);
+  }).length,
+  clock:{
+    syncedDelay:synced.length, delayMatches:synced.filter(({view})=>{
+      const beats=delayBeats[view.getUint16(0x926,true)>>11]!;
+      return view.getUint16(0x4b82,true)===Math.round(92160000*beats/view.getUint16(0x4b96,true));
+    }).length,
+    syncedLfo:syncedLfo.length, lfoMatches:syncedLfo.filter(({view,bytes})=>{
+      const beats=lfoBeats[view.getUint16(0x924,true)>>11]!;
+      const rate=2048*Math.log2(view.getUint16(0x4b96,true)/beats)-13610.7-(bytes[36]!<4?539:0);
+      return Math.abs(view.getInt16(0x11a,true)-Math.round(rate))<=1;
+    }).length,
   },
   amplifier:{records:gainRecords.length, bothLanes:gainRecords.filter(({bytes,word})=>{
     const base=[16057,17367,17367,15074,16057][bytes[0x8f8]!];
@@ -113,21 +200,37 @@ const crossChecks = {
     nonInitLongRates:longRates.length,
     rateGrid:longRates.filter(x=>fineGrid.some(y=>(y*5>>3)===x)).length,
     depthFiles:withDepth.length,
-    filterMatches:withDepth.filter(({view})=>{
-      const x=Math.max(0,((view.getUint16(0x932,true)>>5)-20)/983);
-      const q=Math.min(32767,Math.round(32768*x*x));
-      return view.getInt16(0x5c4,true)===(18773*q>>16);
-    }).length,
-    earlierFilterWords:count(corpus.filter(p=>p.bytes[36]!<4).map(p=>p.view.getInt16(0x5c4,true))),
+    filterMatches:filterPairs.length-exceptions.length,
+    inverseMatches:exceptions.filter(p=>inverse(p.coefficient)===p.input).length,
+    positiveInputs:filterInputs.length, factors:filterFactors(filterInputs),
+    pre8Inputs:pre8Inputs.length, pre8Factors:filterFactors(pre8Inputs),
+    restrictedFactoryInputs:factoryInputs.length, restrictedFactors:filterFactors(factoryInputs),
+    matrixChecks:withDepth.filter(({view})=>view.getInt16(0xbe2,true)>0).map(({view})=>({
+      input:view.getUint16(0x932,true), fromAmount:inverse(view.getInt16(0xbe2,true)),
+    })),
+    earlierFilterWords:count(earlyWords),
+    earlierEstimates:earlyWords.filter(x=>x>0 && x<=9386).map(inverse),
     amplifierNonzero:records.filter(({word})=>word(0x5c6)||word(0x5d6)).length,
+    amplifierInputs:count(corpus.filter(p=>p.bytes[36]===8).map(p=>p.view.getInt16(0x934,true))),
+    amplifierMatches:records.filter(({word})=>[0x5c6,0x5d6].every(a=>word(a)===Math.floor(3*word(0x934)/10))).length,
+    pitchGate:records.filter(({bytes,word})=>{
+      const x=Math.max(0,((word(0x902)>>3)-81)/3933);
+      const depth=bytes[0x8e7]!*(Math.min(32767,Math.round(32768*x**3))>>4);
+      return [0x5c0,0x5d0].every(a=>word(a)===(bytes[0x8fe]?0:depth) && word(a+2)===(bytes[0x8ff]?0:depth));
+    }).length,
   },
   filterBendCopies:records.filter(({word})=>[0x3d4,0x444,0x454].every(a=>word(a)===word(0x3c4))).length,
+  pitchBend:records.filter(({bytes,word})=>{
+    const x=Math.max(0,((word(0x900)>>3)-81)/3933);
+    const depth=Math.min(32767,Math.round(32768*x**3))>>4;
+    return [0x3c0,0x3d0,0x440,0x450].every(a=>word(a)===(bytes[0x8fc]?0:depth) && word(a+2)===(bytes[0x8fd]?0:depth));
+  }).length,
   squaredLevels:[0x120,0xf4,0xf8].map(offset=>({offset:'0x'+offset.toString(16),
     matches:corpus.filter(({view})=>square.has(view.getUint16(offset,true))).length})),
-  drift:[0x11c,0x126].map(testDrift),
+  drift:[0x11c,0x124,0x126].map(testDrift),
   glide:records.filter(({bytes,word})=>word(0x132)===(bytes[0x8f8]!<2?word(0x91a):0)).length,
   whiteNoise:corpus.filter(({bytes,view})=>bytes[0x8c4]===Number(bytes[0x8f5]===2&&view.getUint16(0x924,true)===32767)).length,
-  modulation:{nonempty:nonzeroCells.filter(c=>c.length).length, cells:nonzeroCells.flat().length,
+  modulation:{nonempty:nonzeroCells.filter(c=>c.length).length, cells:nonzeroCells.flat().length, extension,
     rows:count(nonzeroCells.flat().map(a=>'0x'+(a&~15).toString(16)))},
   coefficients: coefficientPairs.map(([cell, coefficient]) => ({
     cell:cell.toString(16), coefficient:coefficient.toString(16),
@@ -136,12 +239,22 @@ const crossChecks = {
   })),
   keytrack:count(shortFiles.map(p => `${p.bytes[0x8de]} / ${p.view.getUint16(0x7c4,true)}`)),
   delayAgreement:corpus.filter(p=>p.view.getUint16(0x92a,true)===p.view.getUint16(0x4b84,true)).length,
-  pulseWidthAgreement:corpus.filter(p=>Math.abs(p.view.getUint16(0xea,true)-16384-p.view.getUint16(0x92c,true)/2)<2).length,
+  pulseWidthAgreement:corpus.filter(({view})=>view.getUint16(0xea,true)===16384+(view.getUint16(0x92c,true)>>1)).length,
+  spreadFromWidth:records.filter(({bytes,word})=>{
+    const input=2*(word(0xea)-16384);
+    if (input<0 || input>32767) return false;
+    const shift=bytes[36]!<4 || word(0x54a)!==word(0x56a) ? 9 : 1;
+    const spread=bytes[0x8c1] ? squares[input>>5]!>>shift : 0;
+    return [0xca,0xda,0x4ca,0x4da].every(a=>word(a)===spread);
+  }).length,
   superSpreadAgreement:corpus.filter(p=>Boolean(p.view.getUint16(0xca,true))===Boolean(p.view.getUint16(0x92c,true)&&p.bytes[0x8c1])).length,
   pitch:{total:shortFiles.length, exact:shortFiles.filter(({view,bytes})=>{
     const range=bytes[0x8cd]!, tune=view.getUint16(0x914,true);
     return view.getUint16(0xc2,true)===(range?range*2048+6827+Math.floor((tune-16384)*21/200):Math.floor(tune*7/10));
-  }).length},
+  }).length,
+    shortBaseErrors:count(tuneErrors.filter(t=>!t.long).map(t=>t.error)),
+    longMedianErrors:count(tuneErrors.filter(t=>t.long).map(t=>t.error)),
+    swappedWithinOne:tuneErrors.filter(t=>Math.abs(t.swapped)<=1).length},
 };
 console.log(JSON.stringify({
   crossChecks,

@@ -4,28 +4,34 @@ Checked on 2026-12-12 with the local library, Bun CLI and TypeScript reader. [Co
 
 ## Results
 
-- `npx tsc --noEmit` and `bun run check` passed. The latter ran 30 tests with 1,216 assertions and built the offline page.
-- The production manifest contained the original bytes of all 151 files, once each. The embedded Desktop diagram matched the local PNG and the HTML contained no absolute home directory.
-- Comparing against the reader at `f526194` preserved 6,946/6,946 previously available raw readings, 4,182/4,182 normalized levels, 2,107/2,107 interpreted switch labels and 348/348 modulation amounts. The [registry](../src/schema.ts) now has 71 fields including 62 with inferred labels or levels, up from 47 and 42 respectively.
-- `bun analyze --list sporty` returned one factory patch. The explicit and default INIT comparisons were identical. Sporty Bass differs from INIT in 41 mapped readings and 9,811 bytes. The previous reader reported 30 and 9,811. A comparison includes meaning changes such as the reversal of cross modulation in Sync.
-- Checks against the [published examples](FORMAT.md#sources) covered 66 levels, 36 switch readings and 16 modulation amounts in Sporty Bass, Starburst Keys and Crickets. The Canada test checked seven matching fields. Two additional fields differ from the published Canada example. The references guided the mapping.
-- All 151 TypeScript panel renders stayed within control travel limits. All 377 nonzero signed amounts appeared in the generated Mod Assign markup with Values on. Of these, 372 have a panel destination and five have a tentative ENV 1 attack hold label. A synthetic nonzero word in an unmapped row produced a warning and no invented route.
+- `npx tsc --noEmit` and `bun run check` passed. The latter ran 46 tests with 1,359 assertions and built the offline page. With private files removed, 31 tests passed and 15 data-dependent tests skipped. The public build contained no bundled patches or manual artwork.
+- The [DDS 2 tune check](RESEARCH.md#controls-and-travel) matched 128/128 short pitch bases exactly and 21/21 long voice medians within one unit. The reader shows 148 estimates in semitones. Eleven LFO cases and one out-of-range input stay raw. They all count as raw fields in the coverage totals.
+- The production manifest contained the original bytes of all 160 files, once each. The embedded Desktop diagram matched the local PNG and the HTML contained no absolute home directory.
+- On the original 151 files, all 10,715 raw values available at `c982deb`, 4,818 normalized levels, 4,374 known selector codes and 377 signed modulation amounts were preserved. The [source 8 check](RESEARCH.md#documented-forum-patches) changes 38 labels to Bend right. Three older HPF coefficients became readable. A common LFO 2 rate scale changed 129 travel estimates. Two older filter depths and one PW / detune setting gained estimates. All 107 disputed drift readings now show the stored panel fraction alongside the voice depth.
+- `bun analyze --list sporty` returned one factory patch. The explicit and default INIT comparisons were identical. Sporty Bass differs from INIT in 41 mapped readings and 9,811 bytes. A comparison includes meaning changes such as the reversal of cross modulation in Sync.
+- Checks against the [published examples](FORMAT.md#sources) covered 66 levels, 36 switch readings and 16 modulation amounts in Sporty Bass, Starburst Keys and Crickets. The Canada test checked seven matching fields. Two additional fields differ from the published Canada example. The references guided the mapping. Further checks cover Jupiter Res, Oscillatorfest Strings and Sad Sweep.
+- All 7,979 mechanism positions in 160 TypeScript panel renders stayed within travel limits. With a simulated clock, the master knob reached the 0 dB mark in 315 ms and stayed there across subsequent selections. Reduced motion applied the final position immediately. All 426 nonzero signed amounts appeared in the generated Mod Assign markup with Values on. Of these, 425 have a panel destination. Cowbell’s remaining destination is tentatively labelled VCA level. All 20 binaural-off panels leave PAN unknown. Pressure Waves, Xtal Sphere and Hammered Strings each produce one warning for competing amounts.
 - The [MIDI audit](MIDI.md) returned no reference value for unresolved switches or partial trigger readings. All 39 distinct NRPN addresses matched their CC counterpart plus 1024.
 
 ## Corpus
 
-Count each SHA-256 once. These are files, not independent hardware trials. Six records in a file represent related voice states. All 16 long files are from one pack.
+Count each SHA-256 once. These are files, not independent hardware trials. Six records in a file represent related voice states. The 25 long files come from ST49 and the UDO forum. Amounts include 425 entries in the first block and one in the extension.
 
-| Source | Files | HPF Off / Fix / Track | Nonempty tables | Nonzero cells | Feedback conflicts | Drift conflicts |
+| Source | Files | HPF Off / Fix / Track | Files with amounts | Amounts | Feedback conflicts | Drift conflicts |
 |---|---:|---:|---:|---:|---:|---:|
 | INIT | 1 | 1 / 0 / 0 | 0 | 0 | 0 | 0 |
 | Factory | 64 | 54 / 8 / 2 | 39 | 169 | 38 | 64 |
 | Patch Pack 01 | 64 | 56 / 4 / 4 | 30 | 95 | 6 | 40 |
 | Hazel Mills | 6 | 3 / 3 / 0 | 3 | 23 | 2 | 1 |
 | ST49 | 16 | 12 / 2 / 2 | 16 | 90 | 0 | 2 |
-| **Total** | **151** | **126 / 17 / 8** | **88** | **377** | **46** | **107** |
+| [UDO forum](RESEARCH.md#documented-forum-patches) | 9 | 1 / 8 / 0 | 9 | 49 | 0 | 0 |
+| **Total** | **160** | **127 / 25 / 8** | **97** | **426** | **46** | **107** |
 
-The 71 fields across 151 files give 10,721 readings. The reader reported 9,192 inferred labels or levels (85.7%), 459 raw values (4.3%), 906 candidates (8.5%) and 164 conflicts or missing labels (1.5%). The 164 comprise 107 drift, 46 feedback, six absent HPF settings, four unknown wave codes and one unconfirmed unison size. Six older files have a raw LFO 2 filter coefficient in place of the newer level.
+The reader gives an inferred label or level without a detected conflict for **10,046 of 11,520 readings (87.2%)**. Count one reading per tracked field per file, including controls that are inactive in the current mode. The 72 fields across 160 files yield 4,639 selector labels, 5,407 levels, 501 raw readings, 640 candidates, 181 conflicts, 151 unavailable fields and one unconfirmed unison size. The unavailable fields are 148 older LFO 2 VCA depths and three older HPF settings.
+
+Restricting both counts to the same 71 fields and original 151 files gives 9,482 of 10,721 (88.4%), up from 9,176 (85.6%) before the forum examples. Two relative levels account for 302 additional readings and DDS 1 Noise accounts for four. The new LFO 2 VCA field is raw or unavailable throughout. The coverage percentage excludes controls for which no field has been identified. It does not measure correctness on hardware.
+
+Of the 181 conflicts across 120 files, 107 concern drift, 46 feedback, 11 ENV 2 attack, seven LFO 2 pitch and six pitch bend. Glass Arp accounts for two synced timings, SuperBooth Maj3rd Arp for delay level and VELtoVCFDDS2 for PW / detune. These are inconsistencies in stored state. No recall precedence has been established.
 
 ## Limits
 

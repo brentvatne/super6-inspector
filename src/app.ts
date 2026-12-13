@@ -4,7 +4,7 @@ import {checkSize, value, compare, byteDifferences, jsonReport, markdownReport, 
 import {groups, referenceURL} from './schema.ts';
 import {Library, location, titleOf, sourceOf, unpack, type Input} from './library.ts';
 import {stage, setup, panelControls, routeLabels, startPanel, moveRoute, selectRoute, targetOf, shiftFunctions, globalFunctions, keys, type Mode} from './panel.ts';
-import {destinations, sources, desktopInit, matrixNote} from './desktop.ts';
+import {destinations, desktopInit, matrixNote} from './desktop.ts';
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]!));
 const model = new Library();
@@ -469,12 +469,11 @@ function handleAction(action:string) {
     }
     case 'pad': {
       const i=Number(id);
-      panel.route=i<8 ? selectRoute(p,panel.route,'source',sources[i]!) : selectRoute(p,panel.route,'destination',destinations[i-8]!);
+      panel.route=i<8 ? selectRoute(p,panel.route,'source',i) : selectRoute(p,panel.route,'destination',destinations[i-8]!);
       break;
     }
     case 'target': {
-      const name=p.amounts.find(a=>targetOf(a.destination)===id)?.destination;
-      if(name) panel.route=selectRoute(p,panel.route,'destination',name);
+      panel.route=selectRoute(p,panel.route,'target',id);
       break;
     }
     case 'show-route': panel.route=Number(id); view('mod'); return;

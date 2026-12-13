@@ -11,15 +11,23 @@ test.skipIf(!inputs.length)('built-in files round trip through the browser manif
   const result = await library.add(unpack(manifest));
   expect(result.errors).toEqual([]);
   expect(result.added + result.duplicates).toEqual(inputs.length);
+  const competingAmounts = new Map([
+    ['PressureWaves BC', 'Aftertouch → LFO 1 rate has two saved amounts, -32768 at 0x968 and -27080 at 0x9E8.'],
+    ['XtalSphere BC', 'Aftertouch → ENV 1 decay has two saved amounts, -23526 at 0x988 and -32768 at 0xB78.'],
+    ['trond hammered strings', 'ENV 1 → ENV 1 decay has two saved amounts, -14754 at 0x984 and -23524 at 0xB74.'],
+  ]);
   for (const entry of library.entries) {
     const input = inputs.find(f => f.pack === entry.pack && f.path === entry.path)!;
     expect(Buffer.from(entry.patch.bytes).equals(Buffer.from(await input.read()))).toBe(true);
-    expect(entry.patch.warnings).toEqual([]);
+    const warning = competingAmounts.get(entry.patch.name);
+    expect(entry.patch.warnings).toEqual(warning ? [expect.stringContaining(warning)] : []);
     const view=new DataView(entry.patch.bytes.buffer);
     const cells=[];
-    for(let offset=0x960;offset<0xce0;offset+=2) {
-      const raw=view.getInt16(offset,true);
-      if(raw) cells.push({offset,raw});
+    for(const [start,end] of [[0x960,0xce0],[36224,view.byteLength]] as const) {
+      for(let offset=start;offset<end;offset+=2) {
+        const raw=view.getInt16(offset,true);
+        if(raw) cells.push({offset,raw});
+      }
     }
     expect(entry.patch.amounts.map(({offset,raw})=>({offset,raw}))).toEqual(cells);
   }
