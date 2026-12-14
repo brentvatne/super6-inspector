@@ -92,15 +92,14 @@ export class Library {
   get shown() { return this.filter(this.pack, this.bank, this.query); }
 
   private beforeInit?: Entry;
+  get canToggleInit() { return this.current!==this.init || !!this.beforeInit; }
   toggleInit() {
-    if (!this.init || !this.current) return false;
-    const next=this.current===this.init ? this.beforeInit : this.init;
-    if(!next) return false;
-    this.select(next);
+    if (!this.canToggleInit) return false;
+    this.select(this.current===this.init ? this.beforeInit : this.init);
     return true;
   }
   select(entry: Entry | undefined, reset = false) {
-    if (this.current!==entry) this.beforeInit=entry && entry===this.init ? this.current : undefined;
+    if (this.current!==entry) this.beforeInit=entry===this.init ? this.current : undefined;
     if (reset) this.pack = this.bank = this.query = '';
     this.current = entry;
   }

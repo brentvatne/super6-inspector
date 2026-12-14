@@ -52,16 +52,15 @@ function library() {
   const shown = model.filter(packs.value,banks.value,search.value).filter(e=>!comparing || (!e.diagram && e!==model.current));
   const selected=comparing?model.target:model.current;
   const query = search.value.trim().toLowerCase();
+  const initAction=model.current===model.init?'Return from INIT':model.init?'Compare with INIT File':'Compare with INIT Setup';
   const commands = [
-    ['setup','Return to INIT Setup',''],
     ['open','Open patches',modifier+'O'],['folder','Open folder',''],
     ['forget','Forget saved patches…',''],['theme','Change theme',''],['help','Keyboard shortcuts','?'],
-    ['values','Toggle values','V'],['list','List','L'],['init','Compare with INIT File','I'],['panel','Panel','P'],['shift','Shift','S'],['mod','Mod Assign','M'],
+    ['values','Toggle values','V'],['list','List','L'],['init',initAction,'I'],['panel','Panel','P'],['shift','Shift','S'],['mod','Mod Assign','M'],
   ] as const;
   const actions = commands.filter(([id,label])=>label.toLowerCase().includes(query)
-    && (id!=='setup'||(!model.init && current()))
     && (id!=='forget'||hasSavedPatches)
-    && (id!=='init'||model.init)
+    && (id!=='init'||model.canToggleInit)
     && (!['values','list','panel','shift','mod'].includes(id)||current())
     && (id!=='values'||!$<HTMLButtonElement>('#values').disabled));
   const group=(name:string,body:string)=>body?`<div role="group" aria-label="${name}"><div class="pack-title">${name}</div>${body}</div>`:'';
@@ -106,7 +105,7 @@ async function restoreLibrary() {
   const example=entries.find(entry=>entry.example);
   if(example) {
     const button=$<HTMLButtonElement>('#example');
-    button.textContent='Try '+titleOf(example);
+    $('#example strong').textContent=`Try “${titleOf(example)}”`;
     button.title='Open example patch · '+location(example.patch);
     button.hidden=false;
     button.onclick=()=>{model.select(example,true); selectionChanged();};
@@ -164,13 +163,14 @@ function envelope(p: Patch, index: 1 | 2) {
   const x1 = durations[0]! / total * 480 + 16, x2 = x1 + durations[1]! / total * 480, x3 = x2 + durations[2]! / total * 480, y = 125 - s! * 100;
   return `<svg class="envelope" viewBox="0 0 512 145" role="img" aria-label="Envelope ${index} relative ADSR shape"><path class="gridline" d="M16 125H496M16 25H496M16 75H496"/><path class="envelope-fill" d="M16 125L${x1} 25L${x2} ${y}H${x3}L496 125Z"/><path class="signal" d="M16 125L${x1} 25L${x2} ${y}H${x3}L496 125"/></svg><p class="graph-note">Relative ADSR shape${index === 1 ? ' · hold and loop behavior omitted' : ''}</p>`;
 }
+const diagram=document.querySelector<HTMLTemplateElement>('#diagram');
 function setupView() {
   return `<section class="panel-section reference">
-    <div class="section-head"><h2>Desktop setup · UDO page 18</h2><button id="zoom">Zoom in</button></div>
-    <p>Match the drawing for Manual mode. INIT File contains different settings, including ENV 2 decay and ENV 1 release.</p>
-    <figure></figure>
-    <details><summary>Control positions</summary><dl>${desktopInit.settings.map(([group,setting])=>`<dt>${group}</dt><dd>${setting}</dd>`).join('')}</dl></details>
-    <a id="save-diagram" download="Super 6 Desktop INIT.png">Save diagram</a> · <a href="${desktopInit.source}" target="_blank" rel="noreferrer">Owner’s manual ↗</a>
+    <div class="section-head"><h2>Desktop setup · UDO page 18</h2>${diagram?'<button id="zoom">Zoom in</button>':''}</div>
+    <p>These are the physical control positions for Manual mode. INIT File contains different settings, including ENV 2 decay and ENV 1 release.</p>
+    ${diagram?'<figure></figure>':''}
+    <details ${diagram?'':'open'}><summary>Control positions</summary><dl>${desktopInit.settings.map(([group,setting])=>`<dt>${group}</dt><dd>${setting}</dd>`).join('')}</dl></details>
+    ${diagram?'<a id="save-diagram" download="Super 6 Desktop INIT.png">Save diagram</a> · ':''}<a href="${desktopInit.source}" target="_blank" rel="noreferrer">Owner’s manual ↗</a>
   </section>`;
 }
 function panelView(p: Patch) {
@@ -311,9 +311,10 @@ function render(repeating=false, restoring=false) {
   if(toolbar.inert) return;
   const p = current();
   const device = tab === 'device';
-  renderRoutes(p);
-  $('#imports').hidden=!!p;
   const entry=model.current;
+  const showImports=!p || !!entry?.diagram || (!!entry?.init && !p.amounts.length);
+  renderRoutes(showImports ? undefined : p);
+  $('#imports').hidden=!showImports;
   $('#main').classList.toggle('workbench',device);
   $('#title').textContent = entry ? titleOf(entry) : 'INIT Setup';
   $('#source').textContent = entry ? sourceOf(entry) : 'Super 6 · Desktop';
@@ -360,8 +361,8 @@ function render(repeating=false, restoring=false) {
   ${p.warnings.length ? `<p class="warning">${esc(p.warnings.join(' '))}</p>` : ''}
   <div id="view">${tab==='panel'?panelView(p):tab==='parameters'?tableView(p):tab==='mod'?modulationView(p):tab==='compare'?comparisonView(p):bytesView(p)}</div>`;
   const figure = document.querySelector('.reference figure');
-  if (figure) {
-    figure.append($<HTMLTemplateElement>('#diagram').content.cloneNode(true));
+  if (figure && diagram) {
+    figure.append(diagram.content.cloneNode(true));
     $<HTMLAnchorElement>('#save-diagram').href = $<HTMLImageElement>('.reference img').src;
   }
 }
@@ -447,9 +448,10 @@ function view(destination:Mode|'list',toggle=false,listTab='parameters') {
   render();
 }
 function compareInit() {
-  if(!model.toggleInit()) {
-    if(!model.init) notice('INIT file unavailable.');
-    return;
+  if(!model.toggleInit()) return;
+  if(!model.current) {
+    previousView=undefined;
+    if(panel.mode==='mod') panel.mode='panel';
   }
   tab='device';
   selectionChanged();
@@ -541,7 +543,6 @@ document.addEventListener('click', e => {
   else if (button.id==='route-toggle') view('mod',true);
   else if (button.id==='values'||command==='values') toggleValues();
   else if (button.id==='list'||command==='list') view('list',true);
-  else if (command==='setup') recallInit();
   else if (command==='init') compareInit();
   else if (command==='panel'||command==='mod'||command==='shift') view(command);
   else if (button.dataset.mode) view(button.dataset.mode as Mode);
@@ -644,7 +645,7 @@ document.addEventListener('keydown', e => {
     else if(model.step(direction)) selectionChanged(e.repeat);
     return;
   }
-  if (!e.repeat && (current() || ['p','s','shift','v','escape'].includes(key))) {
+  if (!e.repeat && (current() || ['p','s','shift','v','i','escape'].includes(key))) {
     if (e.key==='Shift' && tab==='device' && panel.mode!=='shift') {held=panel.mode;panel.mode='shift';render();}
     const mode=Array.from(document.querySelectorAll<HTMLButtonElement>('[data-mode]:enabled')).find(button=>button.getAttribute('aria-keyshortcuts')===e.key.toUpperCase())?.dataset.mode;
     if(mode) view(mode as Mode,true);

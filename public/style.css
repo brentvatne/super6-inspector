@@ -42,9 +42,9 @@ html{scrollbar-gutter:stable}
 #imports :is(button,a){display:inline-flex;align-items:center;justify-self:start;gap:6px;min-height:30px;padding:0 4px;margin-inline:-4px;border:0;border-radius:4px;color:var(--ink);font-size:14px;font-weight:600;text-decoration:none}
 #imports a{grid-area:1/2;position:relative}
 #imports a::before{content:"";position:absolute;left:calc(4px - var(--divider));top:-1px;height:52px;width:1px;background:color-mix(in srgb,var(--ink) 20%,transparent)}
-#imports span,#imports #pack-info{color:var(--muted);font-size:12px;font-weight:400}
-#imports #example{font-size:inherit;min-height:24px}
-#imports #pack-info{min-height:26px}
+#imports #example,#imports #pack-info{color:var(--muted);font-size:12px;font-weight:400;min-height:26px}
+#imports #example strong{color:var(--ink);font-weight:600}
+#imports #pack-info{grid-area:2/2}
 #imports :is(button,a):is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:3px}
 .toolbar:is([aria-busy],.revealing) .identity span{position:relative;min-height:1.15em}
 .toolbar:is([aria-busy],.revealing) .identity span::before{content:"";position:absolute;left:0;top:.17em;width:8em;max-width:90%;height:.8em;border-radius:2px;background:color-mix(in srgb,var(--ink) 12%,transparent)}
@@ -231,7 +231,7 @@ kbd{font:12px/1.4 ui-monospace,Menlo,monospace;color:var(--muted)}
  #imports{--divider:14px}
  #imports .local-files{gap:12px}
  #imports :is(button,a){font-size:13px}
- #imports span,#imports #pack-info{font-size:11px}
+ #imports #example,#imports #pack-info{font-size:11px}
 }
 @media(max-width:810px){
  body{--bar:154px}
@@ -306,7 +306,7 @@ kbd{font:12px/1.4 ui-monospace,Menlo,monospace;color:var(--muted)}
 @media(max-width:360px), (481px <= width <= 535px){
  #imports svg{display:none}
  #imports{padding-left:1px;--divider:7px}
- #imports span,#imports #pack-info{font-size:10px}
+ #imports #example,#imports #pack-info{font-size:10px}
 }
 @media(max-width:360px){
  .toolbar{padding-inline:6px;column-gap:5px}

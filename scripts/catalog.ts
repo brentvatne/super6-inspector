@@ -1,3 +1,4 @@
+import {existsSync} from 'node:fs';
 import {readdir, stat} from 'node:fs/promises';
 import {basename, dirname, join, relative, resolve} from 'node:path';
 import type {Input} from '../src/library.ts';
@@ -14,10 +15,16 @@ export async function files(path: string): Promise<string[]> {
   return result;
 }
 
-export function examples(): Input[] {
-  const path = 'a2/p3_Triplet_Pad.s6';
-  return [{pack: 'Examples', path, example: true,
-    read: () => Bun.file(resolve(import.meta.dir, '../examples', path)).arrayBuffer()}];
+export function bundledPatches(local: Input[] = []): Input[] {
+  const root = resolve(import.meta.dir, '../examples');
+  const file = (path: string) => ({path, read: () => Bun.file(join(root, path)).arrayBuffer()});
+  const init = 'init_patch_v1.6.s6';
+  const inputs = [...local];
+  if (!inputs.some(input => input.init) && existsSync(join(root, init))) {
+    inputs.unshift({pack: 'INIT', init: true, ...file(init)});
+  }
+  inputs.push({pack: 'Examples', example: true, ...file('a2/p3_Triplet_Pad.s6')});
+  return inputs;
 }
 
 export async function catalog(): Promise<Input[]> {
@@ -39,5 +46,5 @@ export async function catalog(): Promise<Input[]> {
         read: () => Bun.file(path).arrayBuffer()});
     }
   }
-  return [...inputs, ...examples()];
+  return bundledPatches(inputs);
 }

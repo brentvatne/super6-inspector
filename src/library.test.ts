@@ -1,39 +1,67 @@
 import {expect, test} from 'bun:test';
-import {catalog, examples} from '../scripts/catalog.ts';
+import {bundledPatches, catalog} from '../scripts/catalog.ts';
 import {Library, readPatch, sourceOf, titleOf, unpack} from './library.ts';
 import {byteDifferences, jsonReport, markdownReport, parsePatch, value, WAVE_OFFSET, WAVE_SAMPLES} from './patch.ts';
 import {synthetic} from './synthetic.ts';
 
 const inputs = await catalog();
-test('public library starts on INIT Setup and offers only the original Triplet Pad example',async()=>{
+test('public library starts on the XOS 1.6 file and keeps manual setup separate from saved patches',async()=>{
   const library=new Library();
-  expect(await library.restore(examples())).toEqual({added:1,duplicates:0,errors:[]});
-  expect(library.current).toBeUndefined();
-  expect(library.init).toBeUndefined();
+  expect(await library.restore(bundledPatches())).toEqual({added:2,duplicates:0,errors:[]});
+  expect(library.current).toBe(library.init);
+  expect(library.choices.map(titleOf)).toEqual(['INIT File','INIT Setup','Triplet Pad']);
+  expect(library.entries.map(titleOf)).toEqual(['INIT File','Triplet Pad']);
+  expect(library.init!.id).toBe('3ece9836d77023e615f9da20ca907495e2debab7adc9258c83d7bd26e00a841a');
+  expect(library.init!.patch.version).toBe(5);
+  expect(value(library.init!.patch,'env1.release').raw).toBe(17355);
+  expect(value(library.init!.patch,'env2.decay').raw).toBe(22989);
+  expect(library.toggleInit()).toBe(false);
   const example=library.filter('Examples','A2','triplet pad')[0]!;
   expect(example.example).toBe(true);
   expect(example.id).toBe('13d8ab7df48f45f8a83e4d7205f1c587b52def7a9729a7e2fae7b8246e239d6c');
   expect(titleOf(example)).toBe('Triplet Pad');
   expect(sourceOf(example)).toBe('Examples · A2.3');
   library.select(example);
+  library.pack='Examples';
+  library.bank='A2';
+  expect(library.target).toBe(library.init);
+  expect(library.toggleInit()).toBe(true);
+  expect(library.current).toBe(library.init);
+  expect(library.target).toBe(example);
+  expect(library.toggleInit()).toBe(true);
   expect(library.current).toBe(example);
-  expect(library.target).toBeUndefined();
-  library.select(library.diagram,true);
-  expect(library.current).toBeUndefined();
   expect(library.shown).toEqual([example]);
 });
 
-test('restored files stay available on INIT, explicit imports select, and a configured INIT takes priority',async()=>{
+test('without an INIT file, the shortcut toggles manual setup and the last selection without a fake patch',async()=>{
+  const library=new Library();
+  await library.restore(bundledPatches().filter(input=>!input.init));
+  expect(library.toggleInit()).toBe(false);
+  const example=library.entries[0]!;
+  library.select(example);
+  library.query='triplet';
+  expect(library.target).toBeUndefined();
+  expect(library.toggleInit()).toBe(true);
+  expect(library.current).toBeUndefined();
+  expect(library.canToggleInit).toBe(true);
+  expect(library.toggleInit()).toBe(true);
+  expect(library.current).toBe(example);
+  expect(library.query).toBe('triplet');
+  expect(library.choices).toEqual([example]);
+});
+
+test('restored files stay available on INIT, explicit imports select, and a configured INIT replaces the default',async()=>{
   const saved={pack:'Imported',path:'saved.s6',read:async()=>synthetic().buffer};
   const library=new Library();
-  await library.restore([...examples(),saved]);
-  expect(library.current).toBeUndefined();
-  expect(library.entries).toHaveLength(2);
+  await library.restore([...bundledPatches(),saved]);
+  expect(library.current).toBe(library.init);
+  expect(library.entries).toHaveLength(3);
   expect((await library.add([saved])).duplicates).toBe(1);
   expect(library.current?.path).toBe(saved.path);
   const local=new Library();
-  await local.restore([...examples(),{...saved,init:true}]);
-  expect(local.current?.init).toBe(true);
+  await local.restore(bundledPatches([{...saved,init:true}]));
+  expect(local.entries).toHaveLength(2);
+  expect(local.current?.path).toBe(saved.path);
   expect(local.diagram?.diagram).toBe(true);
 });
 

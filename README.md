@@ -2,7 +2,7 @@
 
 A browser patch visualizer for UDO Super 6 `.s6` files. Browse patches, inspect stored waveforms and envelopes, compare values, and examine the original bytes. Everything runs locally. No MIDI connection or file upload.
 
-The inspector opens on **INIT Setup**, a guide to the hardware positions in Manual mode. Choose **Try Triplet Pad** to inspect the custom example (A2, slot 3), or open your own files or folder. Press `/` to find the patch under **Examples** or choose **Return to INIT Setup**. A local build with a configured **INIT File** opens on that patch instead.
+The inspector opens on **INIT File**, the saved patch supplied with Super 6 XOS 1.6. Select **Example patch: Try “Triplet Pad”** (A2, slot 3) or open your own patches. Press `I` to switch to INIT File and again to return to your patch. Press `/` and choose **INIT Setup** for the separate Manual mode control positions.
 
 The browser and command line share the same TypeScript reader and library. The [control inventory](docs/COVERAGE.md) lists what the reader can infer and what remains unknown.
 
@@ -21,7 +21,7 @@ bun run build
 open dist/index.html
 ```
 
-Click the patch name or press `/` to search. You can skip letters in a name, such as `sprhrns` for SuperHorns. Use `←` / `→` or `K` / `J` to step through patches. When an INIT file is configured, press `I` to compare with INIT File and press it again to return. Known positions animate unless reduced motion is on.
+Click the patch name or press `/` to search. You can skip letters in a name, such as `sprhrns` for SuperHorns. Use `←` / `→` or `K` / `J` to step through patches. If no INIT file is loaded, `I` toggles between your patch and INIT Setup instead. Known positions animate unless reduced motion is on.
 
 Use `⌘K` or `Ctrl+K` for commands, including file and folder imports. Press `?` for shortcuts.
 
@@ -34,7 +34,7 @@ Use `⌘K` or `Ctrl+K` for commands, including file and folder imports. Press `?
 - Click the route by the patch name or press `M` to toggle Mod Assign. Use `↑` / `↓` for routes and `←` / `→` or `K` / `J` for patches. Press Esc to return to Panel.
 - In Mod Assign, click the LED mode in the header or the Mod Amount encoder. Routing lights the selected source and destination. Amount uses the LEDs as a signed meter. Underlines identify the selected keys.
 - `V` toggles Values across Panel, Shift and Mod Assign. Shift keeps its orange function labels alongside the primary readings. Mod Assign adds the signed amount below the encoder. INIT Setup shows approximate fader positions.
-- `L` opens List on Parameters. Select a row for evidence, or open List on INIT Setup to view the original diagram.
+- `L` opens List on Parameters. Select a row for evidence, or open List on INIT Setup for the physical control positions and a link to the manual.
 - List → Mod shows saved routes. Select a row to see it on the panel.
 - In List → Compare, click the comparison patch to search all packs. Choosing a result leaves the main patch and its filters in place. Comparison uses exact raw values, overlays stored waves and counts differing bytes, including unmapped regions.
 - Export JSON, Markdown or the unchanged original `.s6` file.
@@ -100,7 +100,7 @@ The server uses `http://127.0.0.1:4173`. Run the build again after source change
 
 The public build uses original text and scale drawings based on the [Desktop hardware](https://www.udo-audio.com/super-6-desktop). Run `bun run build --public` to omit private patches and manual artwork. For optional local vector legends, install Poppler and run `bun scripts/legends.ts /path/to/UDO-Super-6-Manual.pdf` with [the v1.4 manual](https://files.kraftmusic.com/media/ownersmanual/UDO_Audio_Super_6_Owners_Manual_v14.pdf#page=18).
 
-The public build bundles only the Triplet Pad example. The local build also reads `patch-sources.local.json`, an array of sources with `id`, display `name` and a file or folder `path` relative to that configuration. Set `init` to true for the INIT file and place the Desktop manual crop at `public/desktop-init.png`. Without a configuration, the local build includes `../patch_banks` if present.
+The public build bundles only the XOS 1.6 INIT file and Triplet Pad. The local build also reads `patch-sources.local.json`, an array of sources with `id`, display `name` and a file or folder `path` relative to that configuration. Set `init` to true on a file to override the bundled INIT locally. An optional Desktop manual crop at `public/desktop-init.png` appears only in local builds. Without a configuration, the local build includes `../patch_banks` if present.
 
 The factory tests run when `../patch_banks` exists. They check all 64 files and compare 66 continuous readings, 36 enumeration readings and 16 modulation amounts against three published screenshots. A fourth readout covers seven settings in Canada. The references guided the mappings, so these checks measure regressions. See [validation](docs/VALIDATION.md) and [patch research](docs/RESEARCH.md).
 

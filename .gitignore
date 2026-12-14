@@ -2,6 +2,7 @@ node_modules/
 dist/
 *.s6
 !examples/a2/p3_Triplet_Pad.s6
+!examples/init_patch_v1.6.s6
 .DS_Store
 .vercel/
 assets/packs/

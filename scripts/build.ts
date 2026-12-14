@@ -1,4 +1,4 @@
-import {catalog, examples} from './catalog.ts';
+import {bundledPatches, catalog} from './catalog.ts';
 import {Library, type Bundled} from '../src/library.ts';
 import {printedLegends} from './print.ts';
 import {stage, startPanel, setup} from '../src/panel.ts';
@@ -11,19 +11,21 @@ if (!result.success) throw new Error(result.logs.join('\n'));
 
 const publicBuild=Bun.argv.includes('--public');
 const library = new Library();
-const resultSet = await library.add(publicBuild ? examples() : await catalog());
+const resultSet = await library.add(publicBuild ? bundledPatches() : await catalog());
 if (resultSet.errors.length) throw new Error(resultSet.errors.join('\n'));
 const files: Bundled[] = library.entries.map(({pack,path,init,example,patch})=>({
   pack, path, init, example, data:Buffer.from(patch.bytes).toString('base64'),
 }));
 const diagram = Bun.file(join(root, 'public/desktop-init.png'));
-const image = library.init ? 'data:image/png;base64,' + Buffer.from(await diagram.arrayBuffer()).toString('base64') : '';
+const image = !publicBuild && library.init && await diagram.exists()
+  ? 'data:image/png;base64,' + Buffer.from(await diagram.arrayBuffer()).toString('base64') : '';
 const favicon = await Bun.file(join(root, 'public/favicon.svg')).text();
 const css = await Bun.file(join(root, 'public/style.css')).text();
 const js = await Bun.file(join(root, 'dist/app.js')).text();
 let template = await Bun.file(join(root, 'public/index.html')).text();
 // Keep the first frame independent of the bundled and saved libraries.
 template=new HTMLRewriter()
+  .on('#diagram',{element(el){if(!image) el.remove();}})
   .on('#main',{element(el){
     el.setAttribute('class','workbench');
     el.setAttribute('data-initial','rest');
