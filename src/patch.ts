@@ -1,5 +1,5 @@
 import {savedAmounts, matrixNote, coefficientNote} from './desktop.ts';
-import {cutoffSnapshot, cutoffSummary} from './cutoff.ts';
+import {effectCheck, savedState, snapshotSummary, voiceText, type Effect, type Snapshot} from './voices.ts';
 import {definitions, referenceURL, type Definition} from './schema.ts';
 export const FILE_SIZE = 36224;
 const layouts = new Map([[2, FILE_SIZE], [3, FILE_SIZE], [4, FILE_SIZE], [5, FILE_SIZE], [6, 36416], [7, 36416], [8, 36416]]);
@@ -11,7 +11,8 @@ export const WAVE_SAMPLES = 4096;
 export type Value = {
   definition: Definition; raw: number | null; code?: number; mirror?: number; copy?: number;
   normalized: number | null; estimate?: number; text: string; confidence: 'inferred' | 'unknown';
-  snapshot?: ReturnType<typeof cutoffSnapshot>;
+  snapshot?: Snapshot;
+  effect?: Effect;
   storedWave?: string|null;
 };
 export type Patch = {
@@ -96,9 +97,14 @@ export function parsePatch(input: Uint8Array, filename = 'patch.s6'): Patch {
     }
     return {definition, raw, normalized, estimate, text, confidence: 'inferred'};
   });
-  if (version===8) {
-    const cutoff=values.find(v=>v.definition.id==='filter.cutoff')!;
-    cutoff.snapshot=cutoffSnapshot(view,cutoff.normalized===null ? null : cutoff.raw);
+  const cutoff=values.find(v=>v.definition.id==='filter.cutoff')!;
+  const trigger=values.find(v=>v.definition.id==='lfo2.mode')!;
+  const {snapshots,effects}=savedState(view,cutoff.normalized===null ? null : cutoff.raw,trigger.code);
+  for (const v of values) {
+    const saved=snapshots[v.definition.id];
+    if (saved) v.snapshot=saved;
+    const effect=effects[v.definition.id];
+    if (effect) v.effect=effect;
   }
   // These are stored cycles, not a simulation of the audible patch or its selected LFO mode.
   const wave = (offset: number) => Array.from({length: WAVE_SAMPLES}, (_, i) => view.getInt16(offset + i * 2, true));
@@ -128,7 +134,7 @@ export function jsonReport(p: Patch) {
       alternateRaw: v.mirror, alternateOffset: v.definition.mirror, copyRaw: v.copy, copyOffset: v.definition.copy,
       maximum: v.raw === null ? null : v.definition.max ?? null, estimatedPosition: v.estimate,
       offset: v.raw === null ? null : v.definition.offset, byteLength: v.raw === null ? 0 : width(v.definition),
-      signed:v.definition.signed, confidence: v.confidence, note: v.definition.note, snapshot:v.snapshot, storedWave:v.storedWave,
+      signed:v.definition.signed, confidence: v.confidence, note: v.definition.note, snapshot:v.snapshot, effect:v.effect, storedWave:v.storedWave,
     })),
     waves: {interpretation: 'Stored signed 16-bit little-endian cycles. Waveform parameters identify sample matches separately from the selected mode.', dds1: p.waves[0], lfo1: p.waves[1]},
     modulation: {note: matrixNote(p.amounts), amounts: p.amounts},
@@ -137,13 +143,20 @@ export function jsonReport(p: Patch) {
 }
 export function markdownReport(p: Patch) {
   const escape = (s: string) => s.replaceAll('|', '\\|').replace(/[\r\n]/g, ' ');
-  const snapshot=value(p,'filter.cutoff').snapshot;
+  const rows=p.values.flatMap(({definition:d,snapshot:s})=>{
+    if (!s) return [];
+    const label=({'filter.drive':'Drive (DDS 1 / DDS 2)','filter.hpf':'HPF cutoff','dds1.range':'Pitch','dds2.tune':'Pitch','dds1.detune':'Spread','voice.unison':'Unison notes'} as Record<string,string>)[d.id]??d.name;
+    const base=s.base===undefined ? '' : 'Keytracked base '+(s.base??'unknown')+'. ';
+    return ['| '+[d.group+' · '+label,...s.voices.map(voiceText),base+snapshotSummary(s)].join(' | ')+' |'];
+  });
+  const voices='\n\n## Saved voice values\n\nDrive pairs show DDS 1 / DDS 2. Other pairs show left / right. Arrows connect earlier and final saved words. Checks use saved coefficients and inferred controller inputs, not measured audio.'+
+    '\n\n| Parameter | 1 | 2 | 3 | 4 | 5 | 6 | Check |\n|---|---:|---:|---:|---:|---:|---:|---|\n'+rows.join('\n');
+  const delay='\n\n## Shared delay values\n\nOne saved result per control, not per voice. The check starts from the stored base, not the panel setting.'+
+    '\n\n| Parameter | Base | Final | Check |\n|---|---:|---:|---|\n'+p.values.flatMap(({definition,effect})=>effect
+      ? [`| ${definition.name} | ${effect.earlier} | ${effect.raw} | ${effectCheck(effect)} |`] : []).join('\n');
   const stored=p.values.filter(v=>v.storedWave!==undefined);
   const waves=stored.length ? '\n\n## Stored waveforms\n\n'+stored.map(v=>`- ${v.definition.group} · ${v.storedWave??'Unrecognized'}`).join('\n') : '';
-  const cutoff=snapshot ? '\n\n## Saved cutoff by voice\n\nKeytracked base '+(snapshot.base??'unknown')+
-    '\n\n| Voice | Left raw | Right raw |\n|---|---|---|\n'+snapshot.voices.map(({left,right},i)=>
-      `| ${i+1} | ${left.raw} | ${right.raw} |`).join('\n')+'\n\n'+cutoffSummary(snapshot) : '';
-  return `# ${escape(p.name)}\n\nSource: ${escape(p.filename)}\n\nExperimental mappings without hardware verification. Levels use a relative 0–10 scale and signed depths use −10 to +10. Physical control positions and units are uncalibrated.\n\n[Mapping evidence](${referenceURL})\n\n| Section | Parameter | Value | Raw | Offset | Confidence |\n|---|---|---|---|---|---|\n` + p.values.map(v => `| ${v.definition.group} | ${v.definition.name} | ${v.text} | ${v.raw ?? '—'} | ${v.raw === null ? '—' : hex(v.definition.offset)} | ${v.confidence} |`).join('\n') + cutoff + waves + '\n\n## Modulation\n\n' + matrixNote(p.amounts) + '\n\n' +
+  return `# ${escape(p.name)}\n\nSource: ${escape(p.filename)}\n\nExperimental mappings without hardware verification. Levels use a relative 0–10 scale and signed depths use −10 to +10. Physical control positions and units are uncalibrated.\n\n[Mapping evidence](${referenceURL})\n\n| Section | Parameter | Value | Raw | Offset | Confidence |\n|---|---|---|---|---|---|\n` + p.values.map(v => `| ${v.definition.group} | ${v.definition.name} | ${v.text} | ${v.raw ?? '—'} | ${v.raw === null ? '—' : hex(v.definition.offset)} | ${v.confidence} |`).join('\n') + voices + delay + waves + '\n\n## Modulation\n\n' + matrixNote(p.amounts) + '\n\n' +
     p.amounts.map(a => [`- ${a.source} → ${a.destination} · ${a.amount.toFixed(1)} (raw ${a.raw}, ${hex(a.offset)}, coefficient ${a.coefficient??'unknown'})`, coefficientNote(a)].filter(Boolean).join(' · ')).join('\n') + '\n' +
     (p.warnings.length ? '\n## Warnings\n\n' + p.warnings.map(w => '- ' + escape(w)).join('\n') + '\n' : '');
 }

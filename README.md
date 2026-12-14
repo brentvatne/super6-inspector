@@ -35,6 +35,7 @@ Use `⌘K` or `Ctrl+K` for commands, including file and folder imports. Press `?
 - In Mod Assign, click the LED mode in the header or the Mod Amount encoder. Routing lights the selected source and destination. Amount uses the LEDs as a signed meter. Underlines identify the selected keys.
 - `V` toggles Values across Panel, Shift and Mod Assign. Shift keeps its orange function labels alongside the primary readings. Mod Assign adds the signed amount below the encoder. INIT Setup shows approximate fader positions.
 - `L` opens List on Parameters. Select a row for evidence, or open List on INIT Setup for the physical control positions and a link to the manual.
+- For supported parameters, List separates the panel setting from [saved voice values](docs/FORMAT.md#saved-voice-values) and shared delay values. JSON and Markdown include the same checks. A match describes the file, not the sound.
 - List → Mod shows saved routes. Select a row to see it on the panel.
 - In List → Compare, click the comparison patch to search all packs. Choosing a result leaves the main patch and its filters in place. Comparison uses exact raw values, overlays stored waves and counts differing bytes, including unmapped regions.
 - Export JSON, Markdown or the unchanged original `.s6` file.

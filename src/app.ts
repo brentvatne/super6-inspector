@@ -6,7 +6,7 @@ import {groups, referenceURL} from './schema.ts';
 import {Library, location, titleOf, sourceOf, unpack} from './library.ts';
 import {stage, setup, panelControls, routeLabels, startPanel, moveRoute, selectRoute, targetOf, shiftFunctions, globalFunctions, keys, type Mode} from './panel.ts';
 import {coefficientNote, destinations, desktopInit, matrixNote} from './desktop.ts';
-import {cutoffSummary} from './cutoff.ts';
+import {effectCheck, snapshotSummary, voiceText} from './voices.ts';
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]!));
 const model = new Library();
@@ -212,6 +212,11 @@ function tableView(p: Patch) {
 }
 function reading(v:Value) {
   const d=v.definition;
+  const shared=v.snapshot?.voices[0]?.shared;
+  const pair=({'dds1.detune':'spread','dds1.range':'pitch','dds2.tune':'pitch','filter.env':'depth','amp.level':'gain','voice.unison':'note'} as Record<string,string>)[d.id]??'cutoff';
+  const heading=v.snapshot?.voices[0]?.dds1 ? 'Saved gains · DDS 1 / DDS 2'
+    : shared ? (shared.earlier===undefined ? 'Saved value' : 'Saved values · earlier → final')
+    : 'Raw '+pair+' · left / right';
   const mapping=d.kind==='candidate'?'Candidate':v.mirror!==undefined?'Conflicting words':v.confidence==='unknown'?'Unknown':d.kind==='raw'?'Raw only':'Inferred';
   return `<p class="eyebrow">${d.group}</p><h2>${d.name}</h2>
     <div class="detail-value">${v.text}</div>
@@ -219,12 +224,17 @@ function reading(v:Value) {
     <p>${d.note}</p>
     ${v.raw===null?'':`<dl><dt>Raw</dt><dd>${v.raw}</dd><dt>Offset</dt><dd>${hex(d.offset!)}</dd>
     ${v.storedWave===undefined?'':`<dt>Stored wave</dt><dd>${v.storedWave??'Unrecognized'}</dd>`}
-    ${v.mirror===undefined?'':`<dt>Other word</dt><dd>${v.mirror} at ${hex(d.mirror!)}</dd>`}
-    ${v.copy===undefined?'':`<dt>Copy</dt><dd>${v.copy} at ${hex(d.copy!)}</dd>`}</dl>`}
-    ${v.snapshot ? `<h3>Raw cutoff · left / right</h3>
-    <dl><dt>Keytracked base</dt><dd>${v.snapshot.base??'Unknown'}</dd>
-    ${v.snapshot.voices.map(({left,right},i)=>`<dt>Voice ${i+1}</dt><dd>${left.raw} / ${right.raw}</dd>`).join('')}</dl>
-    <p class="muted">Model fit · ${cutoffSummary(v.snapshot)}</p>` : ''}
+    ${v.effect || v.mirror===undefined?'':`<dt>Other word</dt><dd>${v.mirror} at ${hex(d.mirror!)}</dd>`}
+    ${v.effect || v.copy===undefined?'':`<dt>Copy</dt><dd>${v.copy} at ${hex(d.copy!)}</dd>`}</dl>`}
+    ${v.effect ? `<h3>Shared delay values</h3>
+    <dl><dt>Base</dt><dd>${v.effect.earlier} at ${hex(d.mirror!)}</dd>
+    <dt>Final</dt><dd>${v.effect.raw} at ${hex(d.mirror!+256)}</dd></dl>
+    <p class="muted">Modulation check · ${effectCheck(v.effect)}. Uses the stored base, not the panel setting.</p>` : ''}
+    ${v.snapshot ? `<h3>${heading}</h3>
+    <dl>${v.snapshot.base===undefined?'':`<dt>Keytracked base</dt><dd>${v.snapshot.base??'Unknown'}</dd>`}
+    ${v.snapshot.keytrack ? `<dt>Keytrack coefficient</dt><dd>${v.snapshot.keytrack.raw}</dd>` : ''}
+    ${v.snapshot.voices.map((voice,i)=>`<dt>Voice ${i+1}</dt><dd>${voiceText(voice)}</dd>`).join('')}</dl>
+    <p class="muted">Saved-word check · ${snapshotSummary(v.snapshot)}</p>` : ''}
     <a href="${referenceURL}" target="_blank" rel="noreferrer">Mapping evidence ↗</a>`;
 }
 function comparisonView(p: Patch) {

@@ -1,15 +1,15 @@
 # Validation
 
-Checked on 2026-12-13 in Vancouver with the local library, Bun CLI and TypeScript reader. [Control inventory](COVERAGE.md) · [Format](FORMAT.md) · [Cross-checks](RESEARCH.md#documented-forum-patches)
+The [current saved-word checks](#saved-voice-checks) cover 422 distinct patches. The earlier library and panel results below use smaller sets. [Control inventory](COVERAGE.md) · [Format](FORMAT.md) · [Cross-checks](RESEARCH.md#documented-forum-patches)
 
 ## Results
 
-- `npx tsc --noEmit` and `bun run check` passed. The latter ran 58 tests and built the offline page. Without private files, 43 tests passed and 15 data-dependent tests skipped. A public build contained no patches or private artwork.
+- On 2026-12-13, `npx tsc --noEmit` and `bun run check` passed. The latter ran 58 tests and built the offline page. Without private files, 43 tests passed and 15 data-dependent tests skipped. That public build predated the two built-in examples.
 - The local manifest contained the original bytes of the 282-file library, 13 further forum patches and one resaved INIT, each exactly once. The diagram matched the local PNG. The HTML contained no absolute home directory.
 - Comparing the original 160 patches with `9dbf25a` preserved all 11,369 available raw inputs, 5,542 normalized values, 4,639 selector codes and 426 modulation amounts. The separate DDS switch explains seven LFO 2 pitch discrepancies. The other 174 conflicts remain.
 - `bun analyze --list sporty` returned one factory patch. The explicit and default INIT comparisons were identical. Sporty Bass differs from INIT in 41 interpreted readings and 9,811 bytes.
 - Checks against the [published examples](FORMAT.md#sources) covered 66 levels, 36 switch readings and 16 modulation amounts in Sporty Bass, Starburst Keys and Crickets. Canada matched on seven tested fields and differed on two other published readings. The examples helped choose the mappings. Further checks cover Jupiter Res, Oscillatorfest Strings and Sad Sweep.
-- Against the [factory overview](https://europe1.discourse-cdn.com/flex017/uploads/udo_audio/original/1X/0284b270c323c91b446678d040537fe2149c643a.png), 237 of 248 switch readings agreed (95.6%). Excluding the two edited cells leaves 62 patches. Arpeggiator matched 62, voice assignment and binaural each matched 60, and chorus matched 55. All four matched on 51 of 62 patches. The [transcription](../scripts/infer.py) helped identify these fields, so agreement is an optimistic proxy for these switches. There have been no controlled hardware comparisons.
+- The [original chart](https://europe1.discourse-cdn.com/flex017/uploads/udo_audio/original/1X/0284b270c323c91b446678d040537fe2149c643a.png) and reader agree on **320/320 checks**. Excluding edited D2 and F7 leaves 62 patches. Voice, binaural, arpeggiator and chorus agree in all 248 comparisons. All 22 pedal icons and 40 absences agree, as do ten active Unison numbers. Eleven errors in the [transcription](../scripts/infer.py) accounted for the previous differences. This chart comes from [another decoder](https://forum.udo-audio.com/t/patch-file-decoding/451/4) and helped identify the fields.
 - All 14,066 mechanism positions in 282 TypeScript panel renders stayed within their travel limits. The 33 binaural-off files left PAN unknown. The master knob starts at minimum, rises to 0 dB on the first patch and stays there. All 727 nonzero amounts had a panel destination and appeared in Mod Assign with Values on. Three source labels remain ambiguous. Pressure Waves, Xtal Sphere and Hammered Strings each produced a warning for competing amounts.
 - The [MIDI audit](MIDI.md) gave no reference value for unresolved switches or partial trigger readings. All 39 distinct NRPN addresses matched their CC counterpart plus 1024.
 
@@ -56,8 +56,24 @@ The [additional checks](RESEARCH.md#checks-across-305-patches) count saved data 
 
 - **Panel.** Comparing 79 fields in 305 files against [the previous reader](https://github.com/brentvatne/super6-inspector/commit/5d98720) found no changes to raw values, normalized levels or missing inputs. The only changes to panel readings were six Once labels and one additional modulation route. The TypeScript renderer showed all 747 signed amounts on their target controls.
 - **Modulation.** Of 747 assignments in 174 files, 733 match the amount and nine match a dedicated control. Three match the other amount for the same route, and two remain unexplained. Three Source 8 entries match both possible sources. These checks measure consistency with the saved coefficients.
-- **Cutoff.** In 41 revision 8 files, 245 of 246 left values match. On the right, 181 match a single prediction, 58 fall in the predicted interval and six lack an independent velocity. The remaining value and the left mismatch both occur in voice 6 of [Kick](https://forum.udo-audio.com/t/super-6-percussion-kick-drum/3558). Its saved pair is −6883 / −6880. The model predicts 4041 / 4044–4045.
+- **Earlier cutoff-only reader.** In 41 revision 8 files, 245 of 246 left values matched. On the right, 181 matched a single prediction, 58 fell in the predicted interval and six lacked an independent velocity. The remaining value and the left mismatch both occurred in voice 6 of [Kick](https://forum.udo-audio.com/t/super-6-percussion-kick-drum/3558). Its saved pair is −6883 / −6880. The earlier model predicted 4041 / 4044–4045.
 - **Waves.** Of 610 cycles, 111 match UDO files, 495 match reference shapes and two match community uploads. Cuboid’s LFO 1 cycle is blank. The DDS 1 cycle in [New Choir](https://forum.udo-audio.com/t/lets-share-our-custom-waveforms-here-are-32-of-mine/1941/5) remains unidentified. Thirteen patches select Noise but retain a UDO wave.
+
+## Saved voice checks
+
+On 2026-12-14 the [voice reader](../src/voices.ts) was checked against the 305 files plus 117 additional distinct saves. List, JSON and Markdown keep the panel setting separate from the [saved words](FORMAT.md#saved-voice-values). Depending on revision and Unison mode, 30–32 parameters have voice snapshots. The extra readings are not new panel controls.
+
+| Saved words | Exact | In range | Mismatch | Input | Unchecked |
+|---|---:|---:|---:|---:|---:|
+| Voice records, all revisions | 94,246 | 321 | 144 | 603 | 1,958 |
+| Of those, revision 8 | 9,564 | 92 | 20 | 84 | 68 |
+| Shared delay, all revisions | 1,222 | 0 | 0 | 0 | 44 |
+
+**94,567 of 94,711 checked voice words agree.** The 144 disagreements are 94 cutoffs, 26 DDS 2 pitches, 12 Super spreads, six decays and six LFO 2 triggers. The reader preserves these differences. A common pressure value fails on two saves with different inputs across voices. Forcing spread to zero whenever Super is off also fails.
+
+The [delay checks](FORMAT.md#shared-delay-values) include 146 final words that differ from their bases. With the time and level bases hidden as well, the ordinary lookup predicts 323/323 eligible free times and 77/85 synced times. The eight sync exceptions are base disagreements, not modulation errors. All eight cases that distinguish level adjustment before or after time modulation favor the base time.
+
+The tests replace target words with two different fills and compare predictions before scoring the original bytes. Declared inputs are not scored. A target can be hidden while related earlier words, other destinations or other voices remain available. The checks include repeated voices, and the same corpus informed the models. These are consistency tests, not independent samples of hardware behavior or a measure of firmware coverage.
 
 ## Limits
 

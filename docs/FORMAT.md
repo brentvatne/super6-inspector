@@ -85,7 +85,7 @@ The remaining levels use the same relative scale with field-specific maxima. A v
 
 DDS 2 tune (`0x914`) is unsigned. The filter bend coefficient (`0x3C4`) is signed. Both stay raw. Signed levels scale to −10 through +10, with −32768 displayed at the lower limit. In DDS 2 ranges 1–5, tune also shows the estimated change from this revision’s midpoint for inputs up to 32767. Pitch range, LFO 1 rate, L/R phase, cross modulation and delay time can depend on other settings. The [cross-checks](RESEARCH.md#cross-checks) explain the [schema's](../src/schema.ts) position estimates, including three squared responses. An estimate never replaces a stored number.
 
-The [reader](../src/patch.ts) compares panel readings with their [stored counterparts](RESEARCH.md#conflicting-words). ENV 2 attack uses `0xEE`, DDS bend uses `0x3C0` and `0x3C2`, LFO 2 pitch uses `0x5C0` and `0x5C2`, synced LFO 1 rate uses `0x11A`, and synced delay uses `0x4B82`. Delay level uses the matching markers at `0x4B9C` and `0x4C9C`. Zero means adjusted for time and feedback, 32767 means direct. Conflicts keep the panel input and show the differing value. Physical units, positions and recall behavior remain unverified.
+The [reader](../src/patch.ts) compares panel readings with their [stored counterparts](RESEARCH.md#conflicting-words). ENV 2 attack uses `0xEE`, DDS bend uses `0x3C0` and `0x3C2`, LFO 2 pitch uses `0x5C0` and `0x5C2`, [LFO 1 rate](RESEARCH.md#checks-across-305-patches) uses `0x11A`, and delay time uses `0x4B82`. With sync off, the expected delay word is `min(32767, round(32768 × 100^((raw >> 5)/1023 − 1)))`. Delay level uses the matching markers at `0x4B9C` and `0x4C9C`. Zero means adjusted for time and feedback, 32767 means direct. Conflicts keep the panel input and show the differing value. Physical units, positions and recall behavior remain unverified.
 
 ## Enumerations
 
@@ -136,13 +136,83 @@ The remaining selectors combine **two bytes in file order**. For example, `00 01
 
 LFO 2 trigger also requires the byte at `0x8F4` to be the inverse of the first flag. The middle byte is preserved for comparisons. It may distinguish MW from MW + AT.
 
-The three detailed references agree on all 36 enumeration readings. Additional labels use the factory overview, embedded cycles and switch order in the [UDO manual](https://files.kraftmusic.com/media/ownersmanual/UDO_Audio_Super_6_Owners_Manual_v14.pdf). The MIDI CC numbers and values are separate from file offsets and codes. Excluding its two highlighted edited cells leaves 62 patches: arpeggiator agrees on 62/62, voice assignment and binaural on 60/62 each, and chorus on 55/62. Older factory revisions or errors in that decoder could explain discrepancies; the cause is not established. `scripts/infer.py` contains the overview transcription and candidate-offset comparison. The [broader corpus research](RESEARCH.md) records the two DDS 1 mappings and remaining hypotheses.
+The three detailed references agree on all 36 enumeration readings. Additional labels use the factory overview, embedded cycles and switch order in the [UDO manual](https://files.kraftmusic.com/media/ownersmanual/UDO_Audio_Super_6_Owners_Manual_v14.pdf). The MIDI CC numbers and values are separate from file offsets and codes. The [transcription](../scripts/infer.py) excludes the two edited cells. All four switches agree in each of the other 62 patches. See the [full chart comparison](VALIDATION.md#results).
 
-## Cutoff by voice
+## Saved voice values
 
-On header revision 8, `filter.cutoff.snapshot` contains the inferred base and six saved left/right pairs. Each pair reads signed words at `0x4C4` and `0x4D4` plus the voice index times 3,200. The [model](../src/cutoff.ts) subtracts 0, 3277 or 9830 for Off, Half or On and rounds down to a multiple of four. It then adds `floor((drift × D + 64 × velocity × V + 64 × pedal × P) / 8192)`. The left coefficients D, V and P are at `0x1C4`, `0x144` and `0x244`. Add 16 for the right channel.
+Select a supported parameter in the list or inspect its JSON `snapshot`. The [reader](../src/voices.ts) reports the six saved values separately from the control. The panel and parameter comparisons use the original settings. For voice index 0–5 add 3,200 bytes per index to these signed 16-bit offsets.
 
-Each channel retains its saved `raw` word. The `predicted` pair gives inclusive lower and upper bounds. Equal bounds indicate a single prediction and `null` means insufficient evidence. The [checks](VALIDATION.md#additional-patch-checks) use LFO rates and delays, oscillator pitches, amplifier and envelope levels and independent pedal destinations. The model assumes no additional controller contribution. The slider position and parameter comparisons use the panel input only.
+| Parameter | Left / right or shared offset |
+|---|---|
+| Unison notes, only in Unison | `0x4CE` / `0x4DE` |
+| DDS 1 range (pitch) | `0x4C0` / `0x4D0` |
+| Super mode | `0x4E6` |
+| PW / Detune | `0x4CA` / `0x4DA` for spread |
+| Portamento | `0x532` |
+| Mixer balance | `0x53E` from revision 7 |
+| DDS 2 tune | `0x4C2` / `0x4D2` |
+| Cross modulation | `0x534`, with the earlier level at `0x134` |
+| Drive (DDS 1 / DDS 2 gains, not stereo) | `0x4E2` / `0x4E4` |
+| Amplifier level | `0x4C6` / `0x4D6` |
+| LFO 1 pitch amount | `0x4E8` |
+| VCF cutoff | `0x4C4` / `0x4D4` |
+| Filter envelope amount | `0x6C4` / `0x6D4` for signed depth |
+| Resonance, LFO 1 and DDS 2 filter amounts | `0x4E0`, `0x4F8`, `0x53C` |
+| LFO 1 amplifier amount | `0x508` |
+| HPF mode | `0x538` / `0x53A` for cutoff, `0x838` / `0x83A` for keytracking |
+| ENV 1 attack, decay, sustain, release and attack hold | `0x50C`, `0x50E`, `0x512`, `0x514`, `0x516` |
+| ENV 2 attack, decay, sustain and release | `0x4EE`, `0x4F0`, `0x4F4`, `0x4F6` |
+| LFO 1 and LFO 2 delay | `0x51C`, `0x526` |
+| LFO 1 and LFO 2 rate | `0x51A`, `0x524` |
+| LFO 2 trigger | `0x522`, with the earlier level at `0x122` |
+
+Each voice supplies `left` and `right`, `dds1` and `dds2` for Drive, or one `shared` reading. All retain the saved `raw` value. Cross modulation and LFO 2 trigger also report `earlier`. Levels, pitch, cutoff and time use internal units. Equal endpoints in `predicted` mean one prediction. Otherwise they bound an interval. A null prediction means insufficient evidence or a reading marked `reference` that supplies another check. The cutoff snapshot lists `blankNotes` by voice number (1–6) when both `0x4CE` and `0x4DE` are zero. An HPF keytrack reading requires agreement across all twelve copies. An unexpected coefficient leaves the switch unchanged.
+
+### Unison and DDS 1
+
+In Unison the first left note is an input, not a hit. The [reader](../src/voices.ts) uses the selected intervals and the nearest note index to predict the other eleven words. For index `n` including the interval and zero-based voice `i`, revisions 4–7 use center `floor((512n + 16639)/3)` and offsets `±(7(i + 1) >> max(0, floor((n + 8)/24)))`. Before revision 4 the center is `floor((512n + 16640)/3) + bias`, with bias 0 or −3 from the reference. The signs alternate, starting negative on the left. Magnitudes `8i` and `9i` shift right by `max(0, floor((n − bias + 8)/16))`. An inconsistent reference, the three-voice setting or revision 8 leaves the notes unchecked.
+
+DDS 1 uses an independent drift estimate from envelope attacks and LFO delays. Subtract `floor(drift × depth / 8192)` from the first populated left pitch to get a common origin. Before revision 4 with no bend route the origin is `2048 × range` instead. When drift is active the largest absolute right depth selects one right pitch as input; the remaining voices use all feasible integer drift values. Blank notes, unsupported routes and simultaneous legacy bend and drift can prevent a check. Cross modulation adds the drift term to its own earlier level only without other routes.
+
+For an active, nonzero Super spread in revisions 4–6, the enabled LFO and ENV copies at `0x54A` / `0x55A` and `0x6CA` / `0x6DA` can distinguish two scales. For PWM amount `a` at `0x906`, `a` indicates full scale and `floor(131a / 32768) × 256` indicates a spread shifted right eight bits. All active copies must agree. If the scales are indistinguishable or inactive the reader uses the first earlier spread as a clue. A conflict between informative copies leaves the check open.
+
+### Oscillator and amplifier gains
+
+The [mixer model](../src/mixer.ts) starts with DDS gains 26870 / 23265. Drive 1 adds `floor(13107 × clamp(resonance, 0, 16384) / 65536)` to each, using **voice 1’s final resonance** for every voice. Drive 2 uses 32767 / 29491 instead. Before revision 7 the balance taper is part of each gain. In pitched X-Fade mode its input is `16384 + floor(4096 × note / 3) − 2 × split`. Mono modes need an unambiguous note from envelope tracking. Revision 7 onward stores a separate balance result.
+
+The amplifier adds `floor(13107 × level / 32768)` to a voice-mode base, adds 655 for HPF Track and subtracts 3604 for Drive 2. Before revision 4 it subtracts another 983 for the −3 note grid unless HPF Track is active. Active legacy Dynamics and conflicting note grids remain unchecked. Neither gain code is a measured level in dB.
+
+### DDS 2 pitch by voice
+
+In revisions 6–8, for pitched ranges, subtract 16384 from the unsigned tune word **before** interpreting the difference as a signed 16-bit value. Multiply by 21/200 in revision 6 or 729/10000 in revisions 7–8 and round down. For example, 34123 gives a positive difference of 17739, while 58967 wraps to −22953. The LFO range uses the unsigned word directly. This calculation does not change the raw panel value or extend the displayed interval estimate beyond 32767.
+
+Before revision 6, an independent check is possible for matching active pitch routes. With other controls isolated and the same drift effect, add `2048 × (range2 − range1) + 6827 + floor((tune − 16384) × 21 / 200)` to the **same side's** unsaturated DDS 1 result. The common shift cancels without identifying the controller. Different drift depths require independently inferred zero left drift. On the right also require zero drift from the envelope/delay observations, zero amounts at `0x106` and `0x506` in all records, and agreement between the two DDS 1 results in every record. The panel drift slider alone is insufficient.
+
+One more pre-6 case uses the other five voices when DDS 1 has no bend route. Require the stereo zero-drift evidence above, no competing high-pass bend, and no velocity, pedal, pressure or wheel contributions. At each destination lanes 6 and 7 must have equal positive coefficients. If all ten unsaturated low-pass words differ from the panel cutoff base by the same `−1` or `0`, a shared input times a smaller or equal positive DDS 2 coefficient must round down to that same difference: scaling toward zero preserves `[-1,0)` and `[0,1)`. Add the difference to `2048 × range2 + 6827 + floor((tune − 16384) × 21 / 200)`. Neither the held stereo cutoff nor the stored DDS 2 base or output supplies this estimate. This implication is one-way and does not identify a controller or measure an audible pitch change.
+
+If neither pre-6 check applies, retain the earlier DDS 2 base calculation.
+
+### Cutoff by voice
+
+With Dynamics off, a velocity inferred from the left LFO or cutoff can supply the right channel only when Binaural is on and the two saved note words agree. A left cutoff used this way is a reference, not a prediction. Different notes can carry different gains even in Binaural. With Dynamics active, each side uses its own evidence.
+
+Subtract 0, 3277 or 9830 from the slider for Off, Half or On. Revision 8 rounds this base down to a multiple of four. For the left cutoff, add the sum of the velocity, drift, pedal, pressure and bend contributions divided by 8192 and rounded down. Their coefficients are at `0x144`, `0x1C4`, `0x244`, `0x2C4` and `0x3C4`. Add 16 for the right channel.
+
+For HPF Track before revision 8, the reader uses `16384 + floor(base / 2)` plus a bend contribution constrained by the left low-pass readings. An unknown drift does not affect a source with zero drift depth. A nonzero depth still requires an independent drift estimate. The high-pass result itself is not an input to this check.
+
+The [checks](VALIDATION.md#saved-voice-checks) infer source levels from other destinations, assuming neutral wheel, pressure and bend where no movement is established. A prediction describes a stored result. It cannot establish playback or recall behavior.
+
+### Filter envelope by voice
+
+Keep the panel amount at `0x918` separate from the signed coefficient. With Dynamics (`0x8DF`) off, predict the panel amount directly. With Half or On, define `adjust(v, scale) = floor((256 × v − 32767) × scale / 32768)`. Find a seven-bit index `v` matching `32768 + adjust(v, G)` exactly at `0x4CC` (left) or `0x4DC` (right). For Half / On, `G` is 16384 / 24576 in revisions 4–6 and 19661 / 27853 in 7–8. Add `adjust(v, 6554)` for Half or `adjust(v, 16384)` for On to the panel amount. Do not clamp negative depths.
+
+Active Dynamics before revision 4, off-grid gains, invalid switches and negative panel amounts leave the affected prediction null. Neither the depth itself nor its HPF and ENV 1 counterparts supply the index for this check.
+
+## Shared delay values
+
+Delay level, time and feedback each have one `effect`, separate from the six voices. For base offset `b` at `0x4B80`, `0x4B82` or `0x4B84`, `earlier` is the word at `b` and `raw` is the final word at `b + 256`. The panel-to-base check is separate. A correct change can follow a base that disagrees with the panel.
+
+The predicted final word adds `floor((64 × velocity × v + drift × d + pressure × p) / 8192)` to the stored base. The signed coefficients `v`, `d` and `p` are at `b + 32`, `b + 64` and `b + 128`. The reader uses voice 1 for velocity and pressure, and attack and LFO delay observations for drift. It reports one number only if all supported inputs give the same in-range answer. Other routes or unresolved inputs give `predicted: null`. These are saved counts, not milliseconds.
 
 ## Modulation
 

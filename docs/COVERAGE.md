@@ -6,7 +6,7 @@ The expanded inventory covers **79 fields in 282 distinct files**. It includes 3
 
 ## Reading the results
 
-- The [305-file checks](VALIDATION.md#additional-patch-checks) also cover stored waves, modulation coefficients and revision 8 cutoff snapshots. These checks add context to existing settings. They do not count as additional controls.
+- The [305-file checks](VALIDATION.md#additional-patch-checks) cover stored waves and modulation coefficients. The [422-file checks](VALIDATION.md#saved-voice-checks) compare saved voice and delay values with predictions. Neither adds controls to the inventory.
 - Levels use 0–10 or −10 to +10 for signed LFO 2 depths. An ≈ marks an estimate. A stored amount can be inactive. When panel and voice values disagree, both remain visible. Recall priority is unknown.
 - The [JSON report](../src/patch.ts) distinguishes levels, switches, raw words and candidates. `estimatedPosition` is optional and ranges from 0 to 1. The inspector leaves unknown positions blank.
 - The [byte map](FORMAT.md) gives offsets. The [patch checks](RESEARCH.md#documented-forum-patches) give evidence and exceptions. File revision and installed firmware are separate. The INIT files supplied with 1.6 and 0.52 are byte-identical.
