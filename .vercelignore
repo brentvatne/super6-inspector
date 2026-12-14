@@ -3,6 +3,7 @@ research/
 dist/
 node_modules/
 *.s6
+!examples/a2/p3_Triplet_Pad.s6
 *.bin
 patch-sources.local.json
 public/*.png

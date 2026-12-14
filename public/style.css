@@ -38,11 +38,12 @@ html{scrollbar-gutter:stable}
 .toolbar{display:flex;align-items:center;position:sticky;top:0;z-index:2;background:var(--bg);gap:calc(10px * var(--scale));height:var(--bar);padding:calc(12px * var(--scale)) 0 calc(16px * var(--scale));font-size:14px;font-weight:500}
 .keys,.toolbar button{display:flex;align-items:center;justify-content:center}
 #imports{display:grid;grid-template-columns:auto auto;grid-template-rows:30px 26px;column-gap:calc(2 * var(--divider));--divider:22px;align-items:center;flex:none;white-space:nowrap}
-#imports .local-files{display:flex;gap:18px}
+#imports .local-files{display:flex;align-items:center;gap:18px}
 #imports :is(button,a){display:inline-flex;align-items:center;justify-self:start;gap:6px;min-height:30px;padding:0 4px;margin-inline:-4px;border:0;border-radius:4px;color:var(--ink);font-size:14px;font-weight:600;text-decoration:none}
 #imports a{grid-area:1/2;position:relative}
 #imports a::before{content:"";position:absolute;left:calc(4px - var(--divider));top:-1px;height:52px;width:1px;background:color-mix(in srgb,var(--ink) 20%,transparent)}
 #imports span,#imports #pack-info{color:var(--muted);font-size:12px;font-weight:400}
+#imports #example{font-size:inherit;min-height:24px}
 #imports #pack-info{min-height:26px}
 #imports :is(button,a):is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:3px}
 .toolbar:is([aria-busy],.revealing) .identity span{position:relative;min-height:1.15em}

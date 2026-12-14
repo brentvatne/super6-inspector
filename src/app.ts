@@ -53,11 +53,13 @@ function library() {
   const selected=comparing?model.target:model.current;
   const query = search.value.trim().toLowerCase();
   const commands = [
+    ['setup','Return to INIT Setup',''],
     ['open','Open patches',modifier+'O'],['folder','Open folder',''],
     ['forget','Forget saved patches…',''],['theme','Change theme',''],['help','Keyboard shortcuts','?'],
     ['values','Toggle values','V'],['list','List','L'],['init','Compare with INIT File','I'],['panel','Panel','P'],['shift','Shift','S'],['mod','Mod Assign','M'],
   ] as const;
   const actions = commands.filter(([id,label])=>label.toLowerCase().includes(query)
+    && (id!=='setup'||(!model.init && current()))
     && (id!=='forget'||hasSavedPatches)
     && (id!=='init'||model.init)
     && (!['values','list','panel','shift','mod'].includes(id)||current())
@@ -99,9 +101,16 @@ async function restoreLibrary() {
   } catch {
     warning='Couldn’t read this browser’s patch library. You can still open files.';
   }
-  const {errors}=await model.add(files);
+  const {errors}=await model.restore(files);
   savedThrough=entries.length;
-  if (model.init) { model.includeSetup(); model.select(model.init); }
+  const example=entries.find(entry=>entry.example);
+  if(example) {
+    const button=$<HTMLButtonElement>('#example');
+    button.textContent='Try '+titleOf(example);
+    button.title='Open example patch · '+location(example.patch);
+    button.hidden=false;
+    button.onclick=()=>{model.select(example,true); selectionChanged();};
+  }
   panel.manual=!model.current;
   if(errors.length || warning) notice([warning,...errors.slice(0,3)].join(' '),true);
 }
@@ -446,9 +455,9 @@ function compareInit() {
   selectionChanged();
 }
 function recallInit() {
-  if (!model.diagram) return;
   model.select(model.diagram,true);
   Object.assign(panel,startPanel());
+  previousView=undefined;
   tab='device';
   selectionChanged();
 }
@@ -532,6 +541,7 @@ document.addEventListener('click', e => {
   else if (button.id==='route-toggle') view('mod',true);
   else if (button.id==='values'||command==='values') toggleValues();
   else if (button.id==='list'||command==='list') view('list',true);
+  else if (command==='setup') recallInit();
   else if (command==='init') compareInit();
   else if (command==='panel'||command==='mod'||command==='shift') view(command);
   else if (button.dataset.mode) view(button.dataset.mode as Mode);

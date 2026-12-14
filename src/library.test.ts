@@ -1,10 +1,42 @@
 import {expect, test} from 'bun:test';
-import {catalog} from '../scripts/catalog.ts';
-import {Library, readPatch, unpack} from './library.ts';
+import {catalog, examples} from '../scripts/catalog.ts';
+import {Library, readPatch, sourceOf, titleOf, unpack} from './library.ts';
 import {byteDifferences, jsonReport, markdownReport, parsePatch, value, WAVE_OFFSET, WAVE_SAMPLES} from './patch.ts';
 import {synthetic} from './synthetic.ts';
 
 const inputs = await catalog();
+test('public library starts on INIT Setup and offers only the original Triplet Pad example',async()=>{
+  const library=new Library();
+  expect(await library.restore(examples())).toEqual({added:1,duplicates:0,errors:[]});
+  expect(library.current).toBeUndefined();
+  expect(library.init).toBeUndefined();
+  const example=library.filter('Examples','A2','triplet pad')[0]!;
+  expect(example.example).toBe(true);
+  expect(example.id).toBe('13d8ab7df48f45f8a83e4d7205f1c587b52def7a9729a7e2fae7b8246e239d6c');
+  expect(titleOf(example)).toBe('Triplet Pad');
+  expect(sourceOf(example)).toBe('Examples · A2.3');
+  library.select(example);
+  expect(library.current).toBe(example);
+  expect(library.target).toBeUndefined();
+  library.select(library.diagram,true);
+  expect(library.current).toBeUndefined();
+  expect(library.shown).toEqual([example]);
+});
+
+test('restored files stay available on INIT, explicit imports select, and a configured INIT takes priority',async()=>{
+  const saved={pack:'Imported',path:'saved.s6',read:async()=>synthetic().buffer};
+  const library=new Library();
+  await library.restore([...examples(),saved]);
+  expect(library.current).toBeUndefined();
+  expect(library.entries).toHaveLength(2);
+  expect((await library.add([saved])).duplicates).toBe(1);
+  expect(library.current?.path).toBe(saved.path);
+  const local=new Library();
+  await local.restore([...examples(),{...saved,init:true}]);
+  expect(local.current?.init).toBe(true);
+  expect(local.diagram?.diagram).toBe(true);
+});
+
 test('wave matches cover every sample and stay separate from both selectors',async()=>{
   const b=synthetic(8);
   b[0x8c0]=21;
@@ -85,9 +117,7 @@ test.skipIf(!inputs.some(i => i.init) || !inputs.some(i => i.pack === 'Factory')
 
 test.skipIf(!inputs.some(i=>i.init)||!inputs.some(i=>i.pack==='Factory'))('setup is a separate reference and INIT comparison preserves navigation',async()=>{
   const library=new Library();
-  await library.add(inputs);
-  library.includeSetup();
-  library.select(library.init!);
+  await library.restore(inputs);
   expect(library.choices[0]).toBe(library.init);
   expect(library.step(1)).toBe(library.diagram);
   expect(library.step(-1)).toBe(library.init);

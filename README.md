@@ -2,7 +2,9 @@
 
 A browser patch visualizer for UDO Super 6 `.s6` files. Browse patches, inspect stored waveforms and envelopes, compare values, and examine the original bytes. Everything runs locally. No MIDI connection or file upload.
 
-The browser and command line share the same TypeScript reader and library. Open a file or folder on desktop or mobile. With no patches, the panel shows **INIT Setup**, a guide to the hardware positions in Manual mode. A local build with a configured **INIT File** opens on that patch instead. The [control inventory](docs/COVERAGE.md) lists what the reader can infer and what remains unknown.
+The inspector opens on **INIT Setup**, a guide to the hardware positions in Manual mode. Choose **Try Triplet Pad** to inspect the custom example (A2, slot 3), or open your own files or folder. Press `/` to find the patch under **Examples** or choose **Return to INIT Setup**. A local build with a configured **INIT File** opens on that patch instead.
+
+The browser and command line share the same TypeScript reader and library. The [control inventory](docs/COVERAGE.md) lists what the reader can infer and what remains unknown.
 
 ```sh
 # Install development dependencies.
@@ -98,7 +100,7 @@ The server uses `http://127.0.0.1:4173`. Run the build again after source change
 
 The public build uses original text and scale drawings based on the [Desktop hardware](https://www.udo-audio.com/super-6-desktop). Run `bun run build --public` to omit private patches and manual artwork. For optional local vector legends, install Poppler and run `bun scripts/legends.ts /path/to/UDO-Super-6-Manual.pdf` with [the v1.4 manual](https://files.kraftmusic.com/media/ownersmanual/UDO_Audio_Super_6_Owners_Manual_v14.pdf#page=18).
 
-The build reads `patch-sources.local.json`, an array of sources with `id`, display `name` and a file or folder `path` relative to that configuration. Set `init` to true for the INIT file and place the Desktop manual crop at `public/desktop-init.png`. Without a configuration, the build includes `../patch_banks` if present and otherwise starts empty.
+The public build bundles only the Triplet Pad example. The local build also reads `patch-sources.local.json`, an array of sources with `id`, display `name` and a file or folder `path` relative to that configuration. Set `init` to true for the INIT file and place the Desktop manual crop at `public/desktop-init.png`. Without a configuration, the local build includes `../patch_banks` if present.
 
 The factory tests run when `../patch_banks` exists. They check all 64 files and compare 66 continuous readings, 36 enumeration readings and 16 modulation amounts against three published screenshots. A fourth readout covers seven settings in Canada. The references guided the mappings, so these checks measure regressions. See [validation](docs/VALIDATION.md) and [patch research](docs/RESEARCH.md).
 

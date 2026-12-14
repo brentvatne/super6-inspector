@@ -1,7 +1,7 @@
 import {parsePatch, value, WAVE_OFFSET, WAVE_SAMPLES, type Patch} from './patch.ts';
 import {waveNames} from './waves.ts';
 
-export type Source = {pack: string; path: string; init?: boolean};
+export type Source = {pack: string; path: string; init?: boolean; example?: boolean};
 export type Bundled = Source & {data: string};
 export type Input = Source & {read: () => Promise<ArrayBuffer>};
 export type Entry = Source & {id: string; patch: Patch; diagram?:boolean};
@@ -56,8 +56,11 @@ export class Library {
     const init=this.init;
     return this.diagram && init ? [init,this.diagram,...this.entries.filter(e=>e!==init)] : this.entries;
   }
-  includeSetup() {
+  async restore(inputs: Input[]) {
+    const result = await this.add(inputs);
     if (this.init && !this.diagram) this.diagram={...this.init,diagram:true,id:'setup'};
+    this.current = this.init;
+    return result;
   }
   private comparison?: Entry;
   get target() {
@@ -96,8 +99,8 @@ export class Library {
     this.select(next);
     return true;
   }
-  select(entry: Entry, reset = false) {
-    if (this.current!==entry) this.beforeInit=entry===this.init ? this.current : undefined;
+  select(entry: Entry | undefined, reset = false) {
+    if (this.current!==entry) this.beforeInit=entry && entry===this.init ? this.current : undefined;
     if (reset) this.pack = this.bank = this.query = '';
     this.current = entry;
   }

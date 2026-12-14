@@ -14,6 +14,12 @@ export async function files(path: string): Promise<string[]> {
   return result;
 }
 
+export function examples(): Input[] {
+  const path = 'a2/p3_Triplet_Pad.s6';
+  return [{pack: 'Examples', path, example: true,
+    read: () => Bun.file(resolve(import.meta.dir, '../examples', path)).arrayBuffer()}];
+}
+
 export async function catalog(): Promise<Input[]> {
   const config = resolve(import.meta.dir, '../patch-sources.local.json');
   const fallback = resolve(dirname(config), '../patch_banks');
@@ -33,5 +39,5 @@ export async function catalog(): Promise<Input[]> {
         read: () => Bun.file(path).arrayBuffer()});
     }
   }
-  return inputs;
+  return [...inputs, ...examples()];
 }
