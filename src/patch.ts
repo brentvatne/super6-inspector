@@ -1,4 +1,5 @@
-import {savedAmounts, matrixNote} from './desktop.ts';
+import {savedAmounts, matrixNote, coefficientNote} from './desktop.ts';
+import {cutoffSnapshot, cutoffSummary} from './cutoff.ts';
 import {definitions, referenceURL, type Definition} from './schema.ts';
 export const FILE_SIZE = 36224;
 const layouts = new Map([[2, FILE_SIZE], [3, FILE_SIZE], [4, FILE_SIZE], [5, FILE_SIZE], [6, 36416], [7, 36416], [8, 36416]]);
@@ -10,6 +11,8 @@ export const WAVE_SAMPLES = 4096;
 export type Value = {
   definition: Definition; raw: number | null; code?: number; mirror?: number; copy?: number;
   normalized: number | null; estimate?: number; text: string; confidence: 'inferred' | 'unknown';
+  snapshot?: ReturnType<typeof cutoffSnapshot>;
+  storedWave?: string|null;
 };
 export type Patch = {
   name: string; embeddedName: string; filename: string; bank: string | null; slot: string | null;
@@ -47,15 +50,19 @@ export function parsePatch(input: Uint8Array, filename = 'patch.s6'): Patch {
       : definition.signed ? view.getInt16(definition.offset,true) : view.getUint16(definition.offset,true);
     const position = definition.position?.(raw, view);
     const estimate = position !== undefined && position >= 0 && position <= 1 ? position : undefined;
-    if (definition.kind === 'candidate') {
-      const label=definition.context?.(raw,view);
-      return {definition,raw,estimate,normalized:null,text:label ? `${label}? (${raw})` : `Candidate ${raw}`,confidence:'unknown'};
-    }
     if (definition.kind === 'enum') {
       const {labels, pair} = definition;
       const code = pair ? pair.findIndex(entry => Array.isArray(entry) ? entry.includes(raw) : entry === raw) : raw;
       const text = typeof labels === 'function' ? labels(code, view) : labels?.[code];
-      return {definition, raw, code: text ? code : undefined, normalized: null, text: text ?? `Unknown (${raw})`, confidence: text ? 'inferred' : 'unknown'};
+      if (text || !definition.context) {
+        return {definition, raw, code: text ? code : undefined, normalized: null, text: text ?? `Unknown (${raw})`, confidence: text ? 'inferred' : 'unknown'};
+      }
+      // A tentative label supplies context without selecting a switch position.
+      definition = {...definition, kind:'candidate'};
+    }
+    if (definition.kind === 'candidate') {
+      const label=definition.context?.(raw,view);
+      return {definition,raw,estimate,normalized:null,text:label ? `${label}? (${raw})` : `Candidate ${raw}`,confidence:'unknown'};
     }
     const hint = estimate===undefined ? '' : ' · ≈'+(estimate*10).toFixed(1)+'/10';
     if (definition.kind === 'raw') {
@@ -89,6 +96,10 @@ export function parsePatch(input: Uint8Array, filename = 'patch.s6'): Patch {
     }
     return {definition, raw, normalized, estimate, text, confidence: 'inferred'};
   });
+  if (version===8) {
+    const cutoff=values.find(v=>v.definition.id==='filter.cutoff')!;
+    cutoff.snapshot=cutoffSnapshot(view,cutoff.normalized===null ? null : cutoff.raw);
+  }
   // These are stored cycles, not a simulation of the audible patch or its selected LFO mode.
   const wave = (offset: number) => Array.from({length: WAVE_SAMPLES}, (_, i) => view.getInt16(offset + i * 2, true));
   return {name: (fileName || embeddedName || 'Untitled').replaceAll('_', ' '), embeddedName, filename, bank, slot, version, amounts: savedAmounts(view,warnings), bytes, values, waves: [wave(WAVE_OFFSET), wave(WAVE_OFFSET + WAVE_SAMPLES * 2)], warnings};
@@ -117,17 +128,23 @@ export function jsonReport(p: Patch) {
       alternateRaw: v.mirror, alternateOffset: v.definition.mirror, copyRaw: v.copy, copyOffset: v.definition.copy,
       maximum: v.raw === null ? null : v.definition.max ?? null, estimatedPosition: v.estimate,
       offset: v.raw === null ? null : v.definition.offset, byteLength: v.raw === null ? 0 : width(v.definition),
-      signed:v.definition.signed, confidence: v.confidence, note: v.definition.note,
+      signed:v.definition.signed, confidence: v.confidence, note: v.definition.note, snapshot:v.snapshot, storedWave:v.storedWave,
     })),
-    waves: {interpretation: 'Stored DDS 1 and LFO 1 cycles, signed 16-bit little-endian; selection/routing not established.', dds1: p.waves[0], lfo1: p.waves[1]},
-    modulation: {note: matrixNote, amounts: p.amounts},
+    waves: {interpretation: 'Stored signed 16-bit little-endian cycles. Waveform parameters identify sample matches separately from the selected mode.', dds1: p.waves[0], lfo1: p.waves[1]},
+    modulation: {note: matrixNote(p.amounts), amounts: p.amounts},
     warnings: p.warnings,
   };
 }
 export function markdownReport(p: Patch) {
   const escape = (s: string) => s.replaceAll('|', '\\|').replace(/[\r\n]/g, ' ');
-  return `# ${escape(p.name)}\n\nSource: ${escape(p.filename)}\n\nExperimental mappings without hardware verification. Levels use a relative 0–10 scale and signed depths use −10 to +10. Physical control positions and units are uncalibrated.\n\n[Mapping evidence](${referenceURL})\n\n| Section | Parameter | Value | Raw | Offset | Confidence |\n|---|---|---|---|---|---|\n` + p.values.map(v => `| ${v.definition.group} | ${v.definition.name} | ${v.text} | ${v.raw ?? '—'} | ${v.raw === null ? '—' : hex(v.definition.offset)} | ${v.confidence} |`).join('\n') + '\n\n## Modulation\n\n' + matrixNote + '\n\n' +
-    p.amounts.map(a => `- ${a.source} → ${a.destination} · ${a.amount.toFixed(1)} (raw ${a.raw}, ${hex(a.offset)})`).join('\n') + '\n' +
+  const snapshot=value(p,'filter.cutoff').snapshot;
+  const stored=p.values.filter(v=>v.storedWave!==undefined);
+  const waves=stored.length ? '\n\n## Stored waveforms\n\n'+stored.map(v=>`- ${v.definition.group} · ${v.storedWave??'Unrecognized'}`).join('\n') : '';
+  const cutoff=snapshot ? '\n\n## Saved cutoff by voice\n\nKeytracked base '+(snapshot.base??'unknown')+
+    '\n\n| Voice | Left raw | Right raw |\n|---|---|---|\n'+snapshot.voices.map(({left,right},i)=>
+      `| ${i+1} | ${left.raw} | ${right.raw} |`).join('\n')+'\n\n'+cutoffSummary(snapshot) : '';
+  return `# ${escape(p.name)}\n\nSource: ${escape(p.filename)}\n\nExperimental mappings without hardware verification. Levels use a relative 0–10 scale and signed depths use −10 to +10. Physical control positions and units are uncalibrated.\n\n[Mapping evidence](${referenceURL})\n\n| Section | Parameter | Value | Raw | Offset | Confidence |\n|---|---|---|---|---|---|\n` + p.values.map(v => `| ${v.definition.group} | ${v.definition.name} | ${v.text} | ${v.raw ?? '—'} | ${v.raw === null ? '—' : hex(v.definition.offset)} | ${v.confidence} |`).join('\n') + cutoff + waves + '\n\n## Modulation\n\n' + matrixNote(p.amounts) + '\n\n' +
+    p.amounts.map(a => [`- ${a.source} → ${a.destination} · ${a.amount.toFixed(1)} (raw ${a.raw}, ${hex(a.offset)}, coefficient ${a.coefficient??'unknown'})`, coefficientNote(a)].filter(Boolean).join(' · ')).join('\n') + '\n' +
     (p.warnings.length ? '\n## Warnings\n\n' + p.warnings.map(w => '- ' + escape(w)).join('\n') + '\n' : '');
 }
 export const hex = (n: number) => '0x' + n.toString(16).toUpperCase().padStart(4, '0');

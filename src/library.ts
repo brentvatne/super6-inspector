@@ -1,4 +1,5 @@
-import {parsePatch, type Patch} from './patch.ts';
+import {parsePatch, value, WAVE_OFFSET, WAVE_SAMPLES, type Patch} from './patch.ts';
+import {waveNames} from './waves.ts';
 
 export type Source = {pack: string; path: string; init?: boolean};
 export type Bundled = Source & {data: string};
@@ -8,6 +9,24 @@ export const titleOf=(e:Entry)=>e.diagram?'INIT Setup':e.init?'INIT File':e.patc
 export const location = (p: Patch) => p.bank ? `${p.bank}.${p.slot ?? '—'}` : p.slot ? `P${p.slot}` : 'FILE';
 
 export const sourceOf=(e:Entry)=>e.diagram?'UDO · Page 18':e.init?'Desktop · .s6':[e.pack,location(e.patch)].join(' · ');
+
+async function sha256(bytes:Uint8Array<ArrayBuffer>) {
+  const hash=await crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+export async function readPatch(buffer:ArrayBuffer, filename:string) {
+  const bytes=new Uint8Array(buffer);
+  const patch=parsePatch(bytes,filename);
+  const size=WAVE_SAMPLES*2;
+  const [id,dds,lfo]=await Promise.all([
+    sha256(bytes),sha256(bytes.subarray(WAVE_OFFSET,WAVE_OFFSET+size)),
+    sha256(bytes.subarray(WAVE_OFFSET+size,WAVE_OFFSET+2*size)),
+  ]);
+  value(patch,'dds1.wave').storedWave=waveNames[dds]??null;
+  value(patch,'lfo1.wave').storedWave=waveNames[lfo]??null;
+  return {id,patch};
+}
 
 export function unpack(manifest: Bundled[]): Input[] {
   return manifest.map(({data, ...source}) => ({
@@ -112,9 +131,7 @@ export class Library {
     for (const {read, ...source} of inputs) {
       try {
         const buffer = await read();
-        const patch = parsePatch(new Uint8Array(buffer), source.path);
-        const hash = await crypto.subtle.digest('SHA-256', buffer);
-        const id = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,'0')).join('');
+        const {patch,id}=await readPatch(buffer,source.path);
         let entry = this.entries.find(e => e.id === id);
         if (entry) duplicates++;
         else {

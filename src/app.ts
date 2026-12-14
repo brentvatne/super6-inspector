@@ -5,7 +5,8 @@ import {value, compare, byteDifferences, jsonReport, markdownReport, hex, region
 import {groups, referenceURL} from './schema.ts';
 import {Library, location, titleOf, sourceOf, unpack} from './library.ts';
 import {stage, setup, panelControls, routeLabels, startPanel, moveRoute, selectRoute, targetOf, shiftFunctions, globalFunctions, keys, type Mode} from './panel.ts';
-import {destinations, desktopInit, matrixNote} from './desktop.ts';
+import {coefficientNote, destinations, desktopInit, matrixNote} from './desktop.ts';
+import {cutoffSummary} from './cutoff.ts';
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]!));
 const model = new Library();
@@ -166,7 +167,7 @@ function setupView() {
 function panelView(p: Patch) {
   return `<div class="panel-grid">
   <section class="panel-section wide"><div class="section-head"><h2>Stored waveforms</h2><span class="muted">One cycle · 4,096 samples</span></div>
-    <div class="wave-pair"><div><h3>DDS 1</h3>${waveGraph(p.waves[0], 'Stored DDS 1 waveform')}</div><div><h3>LFO 1</h3>${waveGraph(p.waves[1], 'Stored LFO 1 waveform')}</div></div>
+    <div class="wave-pair"><div><h3>DDS 1 · ${value(p,'dds1.wave').storedWave??'Unrecognized'}</h3>${waveGraph(p.waves[0], 'Stored DDS 1 waveform')}</div><div><h3>LFO 1 · ${value(p,'lfo1.wave').storedWave??'Unrecognized'}</h3>${waveGraph(p.waves[1], 'Stored LFO 1 waveform')}</div></div>
     <p class="graph-note">Stored cycles may differ from the active sound.</p>
   </section>
   <section class="panel-section"><h2>Envelope 1</h2>${envelope(p,1)}</section>
@@ -175,12 +176,15 @@ function panelView(p: Patch) {
 }
 function modulationView(p:Patch) {
   if(!p.amounts.length) return '<div class="no-routes">No decoded modulation amounts</div>';
-  const rows=p.amounts.map((a,index)=>`<tr data-route="${index}" class="${index===panel.route?'selected':''}">
+  const rows=p.amounts.map((a,index)=>{
+    const note=coefficientNote(a);
+    return `<tr data-route="${index}" class="${index===panel.route?'selected':''}" title="Saved coefficient ${a.coefficient??'unknown'}">
     <td><button data-action="show-route:${index}" aria-label="Show ${a.source} to ${a.destination} on panel">${a.source}</button></td>
-    <td>${a.destination}</td><td class="mono">${a.raw>0?'+':''}${a.amount.toFixed(2)}</td>
-    <td class="mono">${a.raw}</td><td class="mono">${hex(a.offset)}</td></tr>`);
+    <td>${a.destination}${note ? `<br><small class="muted">${note}</small>` : ''}</td><td class="mono">${a.raw>0?'+':''}${a.amount.toFixed(2)}</td>
+    <td class="mono">${a.raw}</td><td class="mono">${hex(a.offset)}</td></tr>`;
+  });
   return `<div class="table-wrap mod-list"><table><thead><tr><th>Source</th><th>Destination</th><th>Amount</th><th>Raw</th><th>Offset</th></tr></thead>
-    <tbody>${rows.join('')}</tbody></table></div><p class="graph-note">${matrixNote}</p>`;
+    <tbody>${rows.join('')}</tbody></table></div><p class="graph-note">${matrixNote(p.amounts)}</p>`;
 }
 let selectedParameter='dds1.range';
 function tableView(p: Patch) {
@@ -205,8 +209,13 @@ function reading(v:Value) {
     <p class="muted">${mapping}${v.normalized===null?'':d.signed?' · Relative scale −10 to +10':' · Relative scale 0–10'}</p>
     <p>${d.note}</p>
     ${v.raw===null?'':`<dl><dt>Raw</dt><dd>${v.raw}</dd><dt>Offset</dt><dd>${hex(d.offset!)}</dd>
+    ${v.storedWave===undefined?'':`<dt>Stored wave</dt><dd>${v.storedWave??'Unrecognized'}</dd>`}
     ${v.mirror===undefined?'':`<dt>Other word</dt><dd>${v.mirror} at ${hex(d.mirror!)}</dd>`}
     ${v.copy===undefined?'':`<dt>Copy</dt><dd>${v.copy} at ${hex(d.copy!)}</dd>`}</dl>`}
+    ${v.snapshot ? `<h3>Raw cutoff · left / right</h3>
+    <dl><dt>Keytracked base</dt><dd>${v.snapshot.base??'Unknown'}</dd>
+    ${v.snapshot.voices.map(({left,right},i)=>`<dt>Voice ${i+1}</dt><dd>${left.raw} / ${right.raw}</dd>`).join('')}</dl>
+    <p class="muted">Model fit · ${cutoffSummary(v.snapshot)}</p>` : ''}
     <a href="${referenceURL}" target="_blank" rel="noreferrer">Mapping evidence ↗</a>`;
 }
 function comparisonView(p: Patch) {

@@ -115,6 +115,75 @@ describe('reader',()=>{
     v.setInt16(0x9e8,-32768,true);
     expect(parsePatch(b).warnings).toEqual([]);
   });
+  test('distinguishes a matching route, a panel depth and an unexplained coefficient',()=>{
+    const b=synthetic(8),v=new DataView(b.buffer);
+    v.setInt16(0x968,-32768,true); v.setInt16(0x9e8,-27080,true);
+    v.setInt16(0x9b6,-5256,true); v.setInt16(0x4ba2,-675,true);
+    v.setInt16(0xae2,32294,true); v.setInt16(0x902,32767,true);
+    for (let k=0;k<6*3200;k+=3200) {
+      v.setInt16(k+0x31a,-13540,true);
+      v.setInt16(k+0x5c2,2047,true); v.setInt16(k+0x5d2,2047,true);
+    }
+    const p=parsePatch(b);
+    expect(jsonReport(p).modulation.amounts.map(a=>[a.coefficient,a.match,a.otherOffset])).toEqual([
+      [-13540,'other',0x9e8],[-675,'unknown',undefined],[-13540,'assignment',undefined],[2047,'panel',undefined],
+    ]);
+    expect(p.warnings[0]).toContain('matches 0x9E8');
+    expect(markdownReport(p)).toContain('Coefficient matches panel depth');
+    v.setInt16(5*3200+0x5d2,0,true);
+    expect(parsePatch(b).amounts.at(-1)).toMatchObject({raw:32294,coefficient:null,match:'unknown'});
+  });
+  test('revision 8 checks signed voice cutoff without changing the slider or comparisons',()=>{
+    const b=synthetic(8),v=new DataView(b.buffer);
+    b[0x8de]=1;
+    v.setInt16(0x916,3275,true);
+    // The LFO constrains drift to -3. The right oscillator permits 2 or 3.
+    v.setInt16(0x21a,-8192,true); v.setInt16(0x51a,3,true);
+    v.setInt16(0x1d0,4096,true); v.setInt16(0x4d0,1,true);
+    v.setInt16(0x1c4,4096,true); v.setInt16(0x1d4,-4096,true);
+    v.setInt16(0x4c4,-6,true); v.setInt16(0x4d4,-5,true);
+    const a=parsePatch(b),cutoff=value(a,'filter.cutoff');
+    expect(cutoff.raw).toBe(3275);
+    expect(cutoff.normalized).toBe(3275/22937);
+    expect(cutoff.snapshot?.base).toBe(-4);
+    expect(cutoff.snapshot?.voices[0]).toEqual({
+      left:{raw:-6,predicted:[-6,-6]},right:{raw:-5,predicted:[-6,-5]},
+    });
+    v.setInt16(0x4c4,-6883,true);
+    const changed=parsePatch(b);
+    expect(compare(a,changed)).toEqual([]);
+    expect(markdownReport(changed)).toContain('Voice 1 left expected -6');
+    expect(jsonReport(changed).parameters.find(x=>x.id==='filter.cutoff')?.snapshot?.voices[0]?.left)
+      .toEqual({raw:-6883,predicted:[-6,-6]});
+    b[0x8de]=3;
+    expect(value(parsePatch(b),'filter.cutoff').snapshot?.base).toBeNull();
+    b[36]=7;
+    expect(value(parsePatch(b),'filter.cutoff').snapshot).toBeUndefined();
+  });
+  test('cutoff combines drift, velocity and pedal before rounding and requires independent inputs',()=>{
+    const b=synthetic(8),v=new DataView(b.buffer);
+    b[0x8df]=2;
+    v.setInt16(0x916,9,true);
+    v.setInt16(0x21a,8192,true); v.setInt16(0x51a,1,true);
+    v.setInt16(0x4cc,6656,true); v.setInt16(0x918,15360,true);
+    v.setInt16(0x1c4,4096,true); v.setInt16(0x144,5,true); v.setInt16(0x244,4,true);
+    v.setInt16(0xb3a,128,true);
+    for (let k=0;k<6*3200;k+=3200) {
+      v.setInt16(k+0x2be,128,true); v.setInt16(k+0x910,100,true); v.setInt16(k+0x53e,107,true);
+    }
+    const predicted=()=>value(parsePatch(b),'filter.cutoff').snapshot!.voices[0]!.left.predicted;
+    expect(predicted()).toEqual([9,9]);
+    expect(jsonReport(parsePatch(b)).modulation.note).toContain('RBN-1');
+    v.setInt16(5*3200+0x53e,108,true);
+    expect(predicted()).toBeNull();
+    v.setInt16(0xb3a,0,true); v.setInt16(0x244,0,true);
+    expect(jsonReport(parsePatch(b)).modulation.note).not.toContain('RBN-1');
+    v.setInt16(0x4cc,0,true);
+    expect(predicted()).toBeNull();
+    b[0x8df]=0;
+    v.setInt16(0x1a4,128,true); v.setInt16(0x524,20,true);
+    expect(predicted()).toEqual([9,9]);
+  });
   test('range and clock settings change the meaning of unchanged controls',()=>{
     const b=synthetic(),v=new DataView(b.buffer);
     b[0x8c7]=2; b[0x8cd]=3;
@@ -417,12 +486,17 @@ describe('reader',()=>{
     expect(parsePatch(b).amounts.map(a=>[a.source,a.destination])).toEqual([
       ['Note number','Delay time'],['Note number','Delay feedback'],['ENV 1','LFO 1 delay'],['ENV 1','LFO 1 pitch amount'],
     ]);
+    v.setInt16(0xa16,768,true);
+    for (let i=0;i<6;i++) v.setInt16(0x168+i*3200,384,true);
+    expect(parsePatch(b).amounts.at(-1)).toMatchObject({source:'Velocity',destination:'LFO 1 pitch amount',coefficient:384,match:'assignment'});
+    v.setInt16(0x168+5*3200,0,true);
+    expect(parsePatch(b).warnings).toEqual([expect.stringContaining('0xA16')]);
   });
   test('identifies wheel to mix only when every stored voice agrees',()=>{
     const b=synthetic(8),v=new DataView(b.buffer);
     v.setInt16(0x8dd6,-24472,true);
     for(let i=0;i<6;i++)v.setInt16(0x3be+i*3200,-24472,true);
-    expect(parsePatch(b).amounts).toEqual([{source:'Mod wheel',destination:'Oscillator mix',offset:0x8dd6,raw:-24472,amount:-24472/4096}]);
+    expect(parsePatch(b).amounts).toEqual([{source:'Mod wheel',destination:'Oscillator mix',offset:0x8dd6,raw:-24472,amount:-24472/4096,coefficient:-24472,match:'assignment'}]);
     v.setInt16(0x3be+5*3200,0,true);v.setInt16(0x8dd4,132,true);
     const p=parsePatch(b);
     expect(p.amounts).toHaveLength(0);
@@ -468,6 +542,22 @@ describe('reader',()=>{
     expect(value(parsePatch(b),'lfo1.mode').text).toBe('Reset? (1)');
     b[0x8d3]=1;
     expect(value(parsePatch(b),'lfo1.mode').text).toBe('Candidate 257');
+  });
+  test('recognizes Once on revision 8 only with consistent ordinary LFO 1 flags',()=>{
+    const b=synthetic(8);
+    b[0x8d3]=1; b[0x8f5]=2;
+    const mode=()=>value(parsePatch(b),'lfo1.mode');
+    expect(mode()).toMatchObject({raw:256,code:1,text:'Once',confidence:'inferred',definition:{kind:'enum'}});
+    b[0x8c4]=1;
+    expect(mode().code).toBeUndefined();
+    b[0x8c4]=0; b[0x8f5]=3;
+    expect(mode().text).toBe('Once');
+    b[0x8f5]=4;
+    expect(mode().code).toBeUndefined();
+    b[0x8c8]=0;
+    expect(mode()).toMatchObject({text:'DDS 1? (256)',confidence:'unknown',definition:{kind:'candidate'}});
+    b[0x8c8]=255; b[0x8f5]=2; b[36]=7;
+    expect(mode().text).toBe('Once? (256)');
   });
 });
 describe.skipIf(!factoryFiles.length)('supplied factory corpus',()=>{

@@ -19,7 +19,7 @@ const shapes={Sine:0,Saw:21,Square:43,Triangle:64,Noise:85};
 const targets={'DDS 1':0,Both:43,'DDS 2':85};
 const switches:Record<string,[number,Record<string,number>]> = {
   'lfo1.wave':[16,{Triangle:0,Square:21,Random:43,Saw:64,HF:85,'HF TRK':107}],
-  'lfo1.mode':[20,{}], 'dds.target':[23,targets], 'dds1.super':[24,half],
+  'lfo1.mode':[20,{Once:43}], 'dds.target':[23,targets], 'dds1.super':[24,half],
   'dds.pwmSource':[27,{'LFO 1':0,Both:43,'ENV 1':85}], 'dds1.wave':[29,shapes], 'dds1.range':[30,{'64′':0,...pitches}],
   'dds2.wave':[31,{...shapes,Pulse:107}], 'dds2.range':[34,{LFO:0,...pitches}],
   'dds2.mode':[36,{Normal:0,'X-Fade':43,'Sub osc':43,Sync:85,'Audio in':85}],

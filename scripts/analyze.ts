@@ -1,12 +1,12 @@
-import {parsePatch, jsonReport, compare, byteDifferences} from '../src/patch.ts';
-import {Library} from '../src/library.ts';
+import {jsonReport, compare, byteDifferences} from '../src/patch.ts';
+import {Library, readPatch} from '../src/library.ts';
 import {desktopInit} from '../src/desktop.ts';
 import {midiAudit} from './midi-audit.ts';
 import {catalog} from './catalog.ts';
 
 const args = Bun.argv.slice(2);
 const print = (data: unknown) => console.log(JSON.stringify(data, null, 2));
-const read = async (file: string) => parsePatch(new Uint8Array(await Bun.file(file).arrayBuffer()), file);
+const read = async (file: string) => (await readPatch(await Bun.file(file).arrayBuffer(),file)).patch;
 async function builtins() {
   const library = new Library();
   const {errors} = await library.add(await catalog());

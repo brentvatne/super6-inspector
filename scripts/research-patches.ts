@@ -197,10 +197,10 @@ const crossChecks = {
     copied:records.filter(({word})=>word(0x116)===word(0x516)).length,
     modulated:corpus.filter(({view})=>Array.from({length:8},(_,i)=>view.getInt16(0xc50+2*i,true)).some(Boolean)).length,
   },
-  ddsLfoPitch:records.filter(({word})=>{
+  ddsLfoPitchBase:records.filter(({word})=>{
     const x=Math.max(0,((word(0x90a)>>3)-81)/3933);
     const depth=18678*Math.min(32767,Math.round(32768*x**3))>>15;
-    return word(0xe8)===depth && word(0x4e8)===depth;
+    return word(0xe8)===depth;
   }).length,
   superReset:records.filter(({byte})=>byte(0x8c2)===(byte(0x8c1)===1 ? byte(0x8c3) : 0)).length,
   lfo1Flags:records.filter(({byte})=>{
@@ -276,7 +276,7 @@ const crossChecks = {
   }).length,
   squaredLevels:[0x120,0xf4,0xf8].map(offset=>({offset:'0x'+offset.toString(16),
     matches:corpus.filter(({view})=>square.has(view.getUint16(offset,true))).length})),
-  drift:[0x11c,0x124,0x126].map(testDrift),
+  drift:[0x11c,0x124,0x126,0xe8].map(testDrift),
   tentative:{
     decayHolds:[0x110,0xf2].map(a=>({offset:'0x'+a.toString(16),positiveByRevision:count(corpus
       .filter(({view})=>view.getUint16(a,true)>0).map(({bytes})=>bytes[36]!))})),

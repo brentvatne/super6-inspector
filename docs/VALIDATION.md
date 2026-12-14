@@ -1,16 +1,16 @@
 # Validation
 
-Checked on 2026-12-12 in Vancouver with the local library, Bun CLI and TypeScript reader. [Control inventory](COVERAGE.md) · [Format](FORMAT.md) · [Cross-checks](RESEARCH.md#documented-forum-patches)
+Checked on 2026-12-13 in Vancouver with the local library, Bun CLI and TypeScript reader. [Control inventory](COVERAGE.md) · [Format](FORMAT.md) · [Cross-checks](RESEARCH.md#documented-forum-patches)
 
 ## Results
 
-- `npx tsc --noEmit` and `bun run check` passed. The latter ran 53 tests and built the offline page. Without private files, 38 tests passed and 15 data-dependent tests skipped. A public build contained no patches or private artwork.
-- The local manifest contained the original bytes of all 282 distinct files exactly once. The diagram matched the local PNG. The HTML contained no absolute home directory.
+- `npx tsc --noEmit` and `bun run check` passed. The latter ran 58 tests and built the offline page. Without private files, 43 tests passed and 15 data-dependent tests skipped. A public build contained no patches or private artwork.
+- The local manifest contained the original bytes of the 282-file library, 13 further forum patches and one resaved INIT, each exactly once. The diagram matched the local PNG. The HTML contained no absolute home directory.
 - Comparing the original 160 patches with `9dbf25a` preserved all 11,369 available raw inputs, 5,542 normalized values, 4,639 selector codes and 426 modulation amounts. The separate DDS switch explains seven LFO 2 pitch discrepancies. The other 174 conflicts remain.
 - `bun analyze --list sporty` returned one factory patch. The explicit and default INIT comparisons were identical. Sporty Bass differs from INIT in 41 interpreted readings and 9,811 bytes.
 - Checks against the [published examples](FORMAT.md#sources) covered 66 levels, 36 switch readings and 16 modulation amounts in Sporty Bass, Starburst Keys and Crickets. Canada matched on seven tested fields and differed on two other published readings. The examples helped choose the mappings. Further checks cover Jupiter Res, Oscillatorfest Strings and Sad Sweep.
 - Against the [factory overview](https://europe1.discourse-cdn.com/flex017/uploads/udo_audio/original/1X/0284b270c323c91b446678d040537fe2149c643a.png), 237 of 248 switch readings agreed (95.6%). Excluding the two edited cells leaves 62 patches. Arpeggiator matched 62, voice assignment and binaural each matched 60, and chorus matched 55. All four matched on 51 of 62 patches. The [transcription](../scripts/infer.py) helped identify these fields, so agreement is an optimistic proxy for these switches. There have been no controlled hardware comparisons.
-- All 14,063 mechanism positions in 282 TypeScript panel renders stayed within their travel limits. The 33 binaural-off files left PAN unknown. The master knob starts at minimum, rises to 0 dB on the first patch and stays there. All 727 nonzero amounts had a panel destination and appeared in Mod Assign with Values on. Three source labels remain ambiguous. Pressure Waves, Xtal Sphere and Hammered Strings each produced a warning for competing amounts.
+- All 14,066 mechanism positions in 282 TypeScript panel renders stayed within their travel limits. The 33 binaural-off files left PAN unknown. The master knob starts at minimum, rises to 0 dB on the first patch and stays there. All 727 nonzero amounts had a panel destination and appeared in Mod Assign with Values on. Three source labels remain ambiguous. Pressure Waves, Xtal Sphere and Hammered Strings each produced a warning for competing amounts.
 - The [MIDI audit](MIDI.md) gave no reference value for unresolved switches or partial trigger readings. All 39 distinct NRPN addresses matched their CC counterpart plus 1024.
 
 ## Corpus
@@ -38,12 +38,26 @@ Count one reading per tracked field per file. A selector label or relative level
 | Comparison | Fields | Files | Inferred | Coverage |
 |---|---:|---:|---:|---:|
 | Previous reader | 72 | 160 | 10,046 / 11,520 | 87.2% |
-| Same fields and files | 72 | 160 | 10,424 / 11,520 | 90.5% |
-| Expanded inventory | 79 | 282 | 19,224 / 22,278 | 86.3% |
+| Same fields and files | 72 | 160 | 10,425 / 11,520 | 90.5% |
+| Expanded inventory | 79 | 282 | 19,227 / 22,278 | 86.3% |
+| Including additional patches | 79 | 305 | 20,807 / 24,095 | 86.4% |
 
-The 378 additional readings on the same files consist of 320 LFO delays, 25 LFO 2 rates, 25 VCA depths, seven pitch depths and one unison label. The expanded inventory adds three enable flags and four tentative fields. It includes 8,867 selector labels, 10,357 levels, 815 raw words, 1,186 tentative readings, 239 conflicts, 811 unavailable fields and three unknown selectors. Excluding unavailable readings gives **19,224 of 21,467 (89.6%)**. The absent fields include 506 possible decay holds, 292 VCA enable or depth readings, eight VCF enables and five HPF settings.
+The 379 additional readings on the same files consist of 320 LFO delays, 25 LFO 2 rates, 25 VCA depths, seven pitch depths, one unison label and one LFO 1 Once label. The 282-file inventory adds three enable flags and four tentative fields. It includes 8,870 selector labels, 10,357 levels, 815 raw words, 1,183 tentative readings, 239 conflicts, 811 unavailable fields and three unknown selectors. Excluding unavailable readings gives **19,227 of 21,467 (89.6%)**. The absent fields include 506 possible decay holds, 292 VCA enable or depth readings, eight VCF enables and five HPF settings.
 
 Across 170 patches, the 239 conflicts comprise 146 drift, 52 feedback, 20 pitch bend, 14 ENV 2 attack, two PW / detune, two synced LFO 1 rates, two synced delay times and one delay level. All three unknown selectors occur in Cuboid. Its DDS destination and PWM source pairs are empty and its LFO 1 flags disagree.
+
+## Additional patch checks
+
+Adding 15 [forum files](RESEARCH.md#lfos-and-timing) and eight distinct [INIT bank](https://forum.udo-audio.com/t/global-patch-bank-initialization/3627) snapshots gives 305 distinct files. The reader maps all 747 nonzero modulation words to controls, including velocity → LFO 1 pitch amount in [Tom Tom](https://forum.udo-audio.com/t/super-6-percussion-toms/3556). The three competing amounts remain flagged.
+
+Excluding files with revision 2 in the five later voice headers leaves 144 files. Of these, 41 have outer revision 8. The 128 INIT saves have identical panel readings, so counting the bank once leaves 34 revision 8 examples. Six show Once. Label or level coverage rises from 2,387 to 2,393 of 2,686 readings (88.87% to 89.09%). All 24 conflicts in this group concern pitch bend. Header revision alone cannot identify the firmware used to save a patch.
+
+The [additional checks](RESEARCH.md#checks-across-305-patches) count saved data separately from panel coverage.
+
+- **Panel.** Comparing 79 fields in 305 files against [the previous reader](https://github.com/brentvatne/super6-inspector/commit/5d98720) found no changes to raw values, normalized levels or missing inputs. The only changes to panel readings were six Once labels and one additional modulation route. The TypeScript renderer showed all 747 signed amounts on their target controls.
+- **Modulation.** Of 747 assignments in 174 files, 733 match the amount and nine match a dedicated control. Three match the other amount for the same route, and two remain unexplained. Three Source 8 entries match both possible sources. These checks measure consistency with the saved coefficients.
+- **Cutoff.** In 41 revision 8 files, 245 of 246 left values match. On the right, 181 match a single prediction, 58 fall in the predicted interval and six lack an independent velocity. The remaining value and the left mismatch both occur in voice 6 of [Kick](https://forum.udo-audio.com/t/super-6-percussion-kick-drum/3558). Its saved pair is −6883 / −6880. The model predicts 4041 / 4044–4045.
+- **Waves.** Of 610 cycles, 111 match UDO files, 495 match reference shapes and two match community uploads. Cuboid’s LFO 1 cycle is blank. The DDS 1 cycle in [New Choir](https://forum.udo-audio.com/t/lets-share-our-custom-waveforms-here-are-32-of-mine/1941/5) remains unidentified. Thirteen patches select Noise but retain a UDO wave.
 
 ## Limits
 

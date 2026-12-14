@@ -1,11 +1,12 @@
 # Which Super 6 Desktop settings can the inspector read?
 
-On the same 160 files and 72 fields, the [reader](../src/schema.ts) gives **10,424 of 11,520 readings (90.5%)** a label or relative level without a detected conflict. The earlier reader gave 10,046 (87.2%). Both LFO delays account for 320 of the 378 additional readings. [Validation](VALIDATION.md) gives the breakdown.
+On the same 160 files and 72 fields, the [reader](../src/schema.ts) gives **10,425 of 11,520 readings (90.5%)** a label or relative level without a detected conflict. The earlier reader gave 10,046 (87.2%). Both LFO delays account for 320 of the 379 additional readings. [Validation](VALIDATION.md) gives the breakdown.
 
-The expanded inventory covers **79 fields in 282 distinct files**. It includes 32 selectors, 39 levels, two raw fields and six tentative mappings. Across all files, 19,224 of 22,278 readings (86.3%) have an inferred label or level without a detected conflict. This includes inactive controls and partial labels such as **Triggered**. It counts unavailable fields against coverage, including both possible decay holds in the 253 pre-revision-8 files. It excludes controls with no identified field. Hardware accuracy remains unmeasured.
+The expanded inventory covers **79 fields in 282 distinct files**. It includes 33 selectors including the partial LFO 1 mode, 39 levels, two raw fields and five tentative mappings. Across all files, 19,227 of 22,278 readings (86.3%) have an inferred label or level without a detected conflict. This includes inactive controls and partial labels such as **Triggered**. It counts unavailable fields against coverage, including both possible decay holds in the 253 pre-revision-8 files. It excludes controls with no identified field. Hardware accuracy remains unmeasured.
 
 ## Reading the results
 
+- The [305-file checks](VALIDATION.md#additional-patch-checks) also cover stored waves, modulation coefficients and revision 8 cutoff snapshots. These checks add context to existing settings. They do not count as additional controls.
 - Levels use 0–10 or −10 to +10 for signed LFO 2 depths. An ≈ marks an estimate. A stored amount can be inactive. When panel and voice values disagree, both remain visible. Recall priority is unknown.
 - The [JSON report](../src/patch.ts) distinguishes levels, switches, raw words and candidates. `estimatedPosition` is optional and ranges from 0 to 1. The inspector leaves unknown positions blank.
 - The [byte map](FORMAT.md) gives offsets. The [patch checks](RESEARCH.md#documented-forum-patches) give evidence and exceptions. File revision and installed firmware are separate. The INIT files supplied with 1.6 and 0.52 are byte-identical.
@@ -21,7 +22,7 @@ The expanded inventory covers **79 fields in 282 distinct files**. It includes 3
 | VCF | Cutoff, resonance, drive, keytrack, envelope source and amount, LFO 1 and DDS 2 amounts, HPF Off / Fix / Track, fixed cutoff | Three early Fix saves expose a coefficient only. The envelope follows the low-pass filter in all 13 Track patches, but keytracking differs in Submariners. |
 | VCA | Source, level, dynamics, LFO 1 amount | Three Gate and six Gate + release examples. Revision 2 uses a different gain calculation. |
 | Envelopes | Both ADSRs, ENV 1 attack hold, mode and keytrack | ENV 2 attack conflicts with its base in 14 files. ENV 2 keytrack is unresolved. Both decay holds are tentative. Plots omit holds. |
-| LFO 1 | Waveform / HF, rate, sync division, delay, Random at maximum rate, L/R phase | The mode switch is tentative. Clave disagrees with the suggested HF order. Cuboid has conflicting waveform flags. Stored phase does not establish pan spread in the 33 binaural-off files. |
+| LFO 1 | Waveform / HF, Once for ordinary revision 8 waves, rate, sync division, delay, Random at maximum rate, L/R phase | Free, Reset, HF routing and earlier mode labels remain tentative. Clave disagrees with the suggested HF order. Cuboid has conflicting waveform flags. Stored phase does not establish pan spread in the 33 binaural-off files. |
 | LFO 2 | Always on vs triggered, DDS / VCF / VCA enables, DDS destination, three depths, delay, relative rate from revision 7 | MW vs MW + AT, physical units, negative DDS depth, exact lights and the rate scale in older files still need verification. |
 | Delay and chorus | Level, time, sync division, feedback when copies agree, chorus mode | Feedback conflicts in 52 files. Glass Arp and Mega’s Sinuous Tine Keys each have conflicting delay and LFO 1 timings. SuperBooth Maj3rd Arp has a level mismatch. |
 | Voice and performance | Voice assignment, binaural, unison stack, octave, glide, pitch bend depth and destination, drift when consistent | Filter bend is a signed coefficient. Drift conflicts in 146 files. Twenty revision 8 patches have zero bend coefficients despite nonzero input. One active three-voice unison example. |
@@ -36,7 +37,7 @@ The expanded inventory covers **79 fields in 282 distinct files**. It includes 3
 
 ### Modulation, performance and global state
 
-The [modulation reader](../src/desktop.ts) finds 706 nonzero first-block amounts and 21 mod-wheel amounts across 166 files. All 727 have a panel target. Three entries across two Worble Arp files match both keyboard right bend and Desktop note number. They keep the label **Source 8**. Pressure Waves, Xtal Sphere and Hammered Strings each contain two competing amounts for one route. An empty table cannot rule out modulation. The first word of each extension entry and unused rows such as a possible portamento destination remain unconfirmed.
+The [modulation reader](../src/desktop.ts) finds 726 first-block amounts and 21 mod-wheel amounts in 174 of 305 files. All 747 have a panel target. Three entries across two Worble Arp files match both keyboard right bend and Desktop note number. They keep the label **Source 8**. Pressure Waves, Xtal Sphere and Hammered Strings show both competing amounts and identify which one matches the saved coefficient. An empty table cannot rule out modulation. The first word of each extension entry and unused rows such as a possible portamento destination remain unconfirmed.
 
 Master volume moves from zero to 0 dB on the first patch and stays there as a visual reference. The inspector has no reliable patch reading for master volume, the current Mod Amount encoder position, transport state, delay freeze, pedals or performance gestures. It does not infer global tune, transpose, calibration, MIDI channel, TX/RX, Local, MPE or hardware configuration from a patch.
 

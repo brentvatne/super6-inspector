@@ -18,6 +18,7 @@ const choice = (id: string, name: string, group: string, offset: number, labels:
 const both = [0x0001, 0x0101, 0x0100];
 const ddsTargets = ['DDS 1', 'Both', 'DDS 2'];
 const performance = [0x0100, 0x0000, 0x0001];
+const lfo1Modes = [0, 256, 1];
 const offOn = ['Off', 'On'];
 const ccOrder = 'Inferred from the Desktop panel and MIDI control order in the UDO manual. MIDI values and file codes use different scales.';
 const ranges = {1: '32′', 2: '16′', 3: '8′', 4: '4′', 5: '2′'};
@@ -73,6 +74,25 @@ function filterInput(coefficient: number) {
 }
 // The squared table has 1,024 entries, with a dead band at either end.
 const squaredDepth = (index: number) => Math.min(32767, Math.round(32768 * (Math.max(0, index - 20) / 983) ** 2));
+const filterDepth = (raw:number) => (Math.sign(raw)*18773*squaredDepth(Math.abs(raw)>>5))>>16;
+export const tuneDelta = (raw:number, view:DataView) => view.getUint32(36,true)>=7 ? raw*729/10000 : raw*21/200;
+
+// Dedicated controls can write the same coefficient as a matrix assignment.
+export function panelCoefficient(offset:number, view:DataView) {
+  const version=view.getUint32(36,true);
+  if (offset===0xbe2 && version>=4) {
+    const enabled=view.getUint8(0x8c5), raw=view.getInt16(0x932,true);
+    if (enabled<=1 && raw!==-32768) return enabled ? filterDepth(raw) : 0;
+  }
+  if (offset===0xae2) {
+    const enabled=view.getUint8(0x8e7), target=view.getUint16(0x8fe,true), raw=view.getUint16(0x902,true);
+    if (enabled<=1 && performance.includes(target) && raw<=32767) return enabled && target!==256 ? cubicDepth(raw)>>4 : 0;
+  }
+  if (offset===0xae4) {
+    const target=view.getUint16(0x8d6,true), raw=view.getUint16(0x904,true);
+    if (both.includes(target) && raw<=32767) return target===1 ? 0 : (cubicDepth(raw)*(version>=7 ? 12288 : 12616))>>15;
+  }
+}
 function squaredPosition(raw: number) {
   const index = Math.round(983 * Math.sqrt(raw / 32768)) + 20;
   if (raw > 0 && raw < 32767 && squaredDepth(index) === raw) return (index * 32 + 15.5) / 32767;
@@ -107,8 +127,7 @@ export const definitions: Definition[] = [
     context:(raw,view)=>{
       const range = view.getUint8(0x8cd);
       if (range<1 || range>5 || raw>32767) return;
-      const slope = view.getUint32(36,true)>=7 ? 0.0729 : 0.105;
-      const cents = Math.round((raw-16384)*slope*1200/2048);
+      const cents = Math.round(tuneDelta(raw-16384,view)*1200/2048);
       return '≈'+(cents>0?'+':'')+(cents/100).toFixed(2)+' semitones from center';
     }},
   level('mix.balance', 'DDS 1 / DDS 2', 'Mixer', 0x910, 'In X-Fade, MIX controls the split point instead. The stored balance can vary between voices.'),
@@ -123,7 +142,7 @@ export const definitions: Definition[] = [
       const mode = dds2Mode(view.getUint8(0x8c7),view);
       if (mode) return mode === 'Sync' ? 'DDS 1 → DDS 2' : 'DDS 2 → DDS 1';
     }},
-  level('filter.cutoff', 'Cutoff', 'Filter', 0x916, 'Relative to the INIT maximum, also reported by Sunny Synths. Matches the three readouts within 0.06 on a 0–10 scale.', 22937),
+  level('filter.cutoff', 'Cutoff', 'Filter', 0x916, 'Slider position relative to the INIT maximum, before keytracking, drift and modulation.', 22937),
   level('filter.resonance', 'Resonance', 'Filter', 0xe0),
   level('filter.env', 'Envelope amount', 'Filter', 0x918),
   {...level('filter.lfo', 'LFO 1 amount', 'Filter', 0xf8, evidence + squaredNote), position:squaredPosition},
@@ -166,13 +185,16 @@ export const definitions: Definition[] = [
       if (wave === 2 && raw === 32767 && view.getUint8(0x8c4) === 1) return 'White noise';
       if (wave < 4 && view.getUint8(0x8e8) === 1) return lfoDivisions[raw >> 11]?.[0];
     }},
-  {id:'lfo1.mode', name:'Mode', group:'LFO 1', kind:'candidate', offset:0x8d2,
+  {id:'lfo1.mode', name:'Mode', group:'LFO 1', kind:'enum', offset:0x8d2, pair:lfo1Modes,
+    labels:(code,view)=>{
+      if (code===1 && view.getUint32(36,true)===8 && (lfo1Wave(view)??4)<4 && !view.getUint8(0x8c4)) return 'Once';
+    },
     context:(raw,view)=>{
       const wave=lfo1Wave(view);
       if (wave===undefined) return;
-      return (wave>=4 ? ['Norm','DDS 1','DDS 2'] : ['Free','Once','Reset'])[[0,256,1].indexOf(raw)];
+      return (wave>=4 ? ['Norm','DDS 1','DDS 2'] : ['Free','Once','Reset'])[lfo1Modes.indexOf(raw)];
     },
-    note:'Provisional switch order from INIT and the documented HF routing in Kick, Cowbell, Snare and Open Hat. Clave disagrees. The panel leaves this switch unknown.'},
+    note:'Tom Tom documents Once with Random and code 256 in revision 8. Free, Reset and HF routing remain tentative. Clave disagrees with the suggested HF order.'},
   {...level('lfo1.phase', 'L/R phase', 'LFO 1', 0x120, 'With binaural off, the hardware fader controls pan spread. The saved phase word does not establish that setting.' + squaredNote), position:squaredPosition,
     context:(_, view) => view.getUint8(0x4b60) === 0 ? 'Pan spread unknown' : undefined},
   level('lfo1.delay', 'Delay', 'LFO 1', 0x11c, 'The DDS 2, ENV 1 and velocity amounts in row 0x9F0 identify this base across all six voices. Relative level only. The delay time is uncalibrated.'),
@@ -191,7 +213,7 @@ export const definitions: Definition[] = [
   {...level('lfo2.vcf', 'VCF depth', 'LFO 2', 0x932, 'Signed filter input before the squared response. Pewpew and Pebble Flow have negative inputs and coefficients. Some earlier patches preserve a conversion from the coefficient instead.'),
     signed:true, mirror:0x5c4, check:(raw,stored,view)=>{
       const enabled=view.getUint8(0x8c5);
-      const expected=enabled ? (Math.sign(raw)*18773*squaredDepth(Math.abs(raw)>>5))>>16 : 0;
+      const expected=enabled ? filterDepth(raw) : 0;
       const right=view.getInt16(0x5d4,true);
       if (stored!==right || (stored!==expected && !(enabled && filterInput(stored)===raw))) {
         return 'Filter coefficients '+stored+' / '+right;
@@ -250,7 +272,7 @@ export const definitions: Definition[] = [
   {id:'arp.hold', name:'Hold', group:'Arpeggiator', kind:'candidate', byte:true, offset:0x8ee, context:raw=>offOn[raw],
     note:'This flag follows playback mode and on/off in the order of MIDI controls 85–87. It is set only during playback. The Hold light is unconfirmed.'},
   {id:'arp.sequence', name:'Linked sequence', group:'Arpeggiator', kind:'candidate', byte:true, offset:0x8f9,
-    note:'Nonzero only in two Sequence patches. The meaning of zero and the mapping to sequence buttons are unknown.'},
+    note:'Nonzero codes 2, 5 and 8 occur in synced Sequence patches. The meaning of zero and the mapping to sequence buttons are unknown.'},
   choice('arp.sync', 'Clock sync', 'Arpeggiator', 0x8e8, offOn, 'Only the first block carries sync. It determines when the LFO 1 rate and delay time selectors represent clock divisions.'),
   choice('arp.range', 'Range', 'Arpeggiator', 0x8ea, {0:'1 octave', 12:'2 octaves', 24:'3 octaves', 36:'4 octaves'}, 'Four octave offsets next to the mode and on/off bytes. INIT stores zero. A 36-semitone offset covers four octaves.'),
   {id:'arp.swing', name:'Swing', group:'Arpeggiator', kind:'candidate', offset:0x8eb, byte:true, note:'Between range and mode. Only Swingers Arp and Shinjuku have a nonzero value. The five swing settings need separate saves.'},

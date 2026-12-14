@@ -1,6 +1,6 @@
 # Super 6 patch format evidence
 
-See the [Desktop control inventory](COVERAGE.md) for unsupported settings, confidence and suggested hardware checks. Header revisions 2, 3, 4 and 5 use 36,224 bytes. Revisions 6–8 use 36,416. The reader requires the observed revision and length pair, declared length, stride, signature and six internal block headers. The [validation set](VALIDATION.md) contains 282 files, including 94 from revision 6. See the [independent checks](RESEARCH.md#documented-forum-patches). Hardware validation is still open.
+See the [Desktop control inventory](COVERAGE.md) for unsupported settings, confidence and suggested hardware checks. Header revisions 2, 3, 4 and 5 use 36,224 bytes. Revisions 6–8 use 36,416. The reader requires the observed revision and length pair, declared length, stride, signature and six internal block headers. The [additional checks](VALIDATION.md#additional-patch-checks) extend the [282-file inventory](VALIDATION.md#corpus) to 305 distinct files. Hardware validation is still open.
 
 ## Sources
 
@@ -36,6 +36,10 @@ All offsets below are absolute, zero-based bytes. Multibyte values are little-en
 
 Internal block headers occur at 96, 3,296, 6,496, 9,696, 12,896 and 16,096. Internal revision values can differ from the top-level revision. Blocks contain differing state: their semantics and transformations are unresolved. The reader does not assume all six copies agree. Checksums, if present, are not understood or validated. Original bytes are preserved without rewriting any field.
 
+## Stored waveforms
+
+The app and CLI use [`readPatch`](../src/library.ts) to compare the SHA-256 of each complete 8,192-byte cycle with the [waveform list](../src/waves.ts). The `dds1.wave` and `lfo1.wave` parameters report the selector in `value` and the sample match in `storedWave`. A blank cycle reads `Blank`. An unmatched cycle gives `null`. The synchronous `parsePatch` returns the samples without running the hash check. A file can retain a different cycle when Noise or HF is selected.
+
 ## Continuous values
 
 These fields match the three detailed references using `uint16LE / 32767 × 10`. The 60 readings agree within 0.06 on that relative scale. The references helped select the offsets, so this is not independent validation. LFO phase is explicitly described as nonlinear by the reference author.
@@ -60,12 +64,12 @@ The remaining levels use the same relative scale with field-specific maxima. A v
 
 | Parameter | Offset | Maximum | Evidence |
 |---|---|---:|---|
-| Cutoff | `0x916` | 22937 | INIT, editor manual and three readouts |
+| Cutoff | `0x916` | 22937 | Slider before keytracking. [Voice readings](#cutoff-by-voice) have separate offsets |
 | Arp tempo | `0x4B96` | 19199 | Estimate BPM as `raw / 64` if `0x4C96` agrees and the result is 30–300 |
 | PW / detune | `0x92C` | 32767 | Pulse width at `0xEA` and two Super spread words support two older estimates |
 | Cross mod | `0x134` | 32767 | Fixed destination B, pedal and bend coefficients |
 | Filter DDS 2 | `0x13C` | 32767 | Reference route and three coefficient rows |
-| LFO 1 → pitch | `0x90A` | 32767 | Cubic response at `0xE8` and `0x4E8`. Layered Space uses a square LFO to move DDS 1 an octave |
+| LFO 1 → pitch | `0x90A` | 32767 | Cubic response at `0xE8`. Velocity can change the voice snapshot at `0x4E8` |
 | ENV 1 attack hold | `0x116` | 32767 | Five documented nonzero examples and matching modulation coefficients for the `0xC50` row |
 | VCA level | `0x912` | 32767 | Voice mode, drive and HPF tracking explain both gain words in all 275 files above revision 2 |
 | VCA LFO 1 | `0x108` | 12287 | Editor maximum and two coefficient rows |
@@ -124,15 +128,37 @@ The remaining selectors combine **two bytes in file order**. For example, `00 01
 | PWM / SWM source | `0x8D8` | — | LFO 1 | ENV 1 | Both |
 | Filter envelope source | `0x8DC` | — | ENV 1 | ENV 2 | Both |
 | Bend destination | `0x8FC` | Both | DDS 2 | DDS 1 | — |
+| LFO 1 mode, revision 8, ordinary waves | `0x8D2` | — | — | Once | — |
 | LFO 2 DDS destination | `0x8FE` | Both | DDS 2 | DDS 1 | — |
 | LFO 2 trigger | `0x8F2` | Always on | Triggered | Always on | Triggered |
+
+[Tom Tom](https://forum.udo-audio.com/t/super-6-percussion-toms/3556) identifies Once on Random. Require an ordinary waveform (0–3), matching flags at `0x8C8–9` and a clear noise flag at `0x8C4`. The same mode bytes in HF or HF TRK select a routing instead.
 
 LFO 2 trigger also requires the byte at `0x8F4` to be the inverse of the first flag. The middle byte is preserved for comparisons. It may distinguish MW from MW + AT.
 
 The three detailed references agree on all 36 enumeration readings. Additional labels use the factory overview, embedded cycles and switch order in the [UDO manual](https://files.kraftmusic.com/media/ownersmanual/UDO_Audio_Super_6_Owners_Manual_v14.pdf). The MIDI CC numbers and values are separate from file offsets and codes. Excluding its two highlighted edited cells leaves 62 patches: arpeggiator agrees on 62/62, voice assignment and binaural on 60/62 each, and chorus on 55/62. Older factory revisions or errors in that decoder could explain discrepancies; the cause is not established. `scripts/infer.py` contains the overview transcription and candidate-offset comparison. The [broader corpus research](RESEARCH.md) records the two DDS 1 mappings and remaining hypotheses.
 
+## Cutoff by voice
+
+On header revision 8, `filter.cutoff.snapshot` contains the inferred base and six saved left/right pairs. Each pair reads signed words at `0x4C4` and `0x4D4` plus the voice index times 3,200. The [model](../src/cutoff.ts) subtracts 0, 3277 or 9830 for Off, Half or On and rounds down to a multiple of four. It then adds `floor((drift × D + 64 × velocity × V + 64 × pedal × P) / 8192)`. The left coefficients D, V and P are at `0x1C4`, `0x144` and `0x244`. Add 16 for the right channel.
+
+Each channel retains its saved `raw` word. The `predicted` pair gives inclusive lower and upper bounds. Equal bounds indicate a single prediction and `null` means insufficient evidence. The [checks](VALIDATION.md#additional-patch-checks) use LFO rates and delays, oscillator pitches, amplifier and envelope levels and independent pedal destinations. The model assumes no additional controller contribution. The slider position and parameter comparisons use the panel input only.
+
+## Modulation
+
+The [reader](../src/desktop.ts) keeps the signed amount and its offset. The `coefficient` is the shared effects word or the common value across all six voices and both channels where paired. Disagreeing copies give `null`. A zero coefficient can result from a nonzero input.
+
+| `match` | Evidence |
+|---|---|
+| `assignment` | The converted amount agrees with the stored coefficient |
+| `panel` | A dedicated pitch or filter control explains the coefficient |
+| `other` | The other amount for this route agrees at `otherOffset` |
+| `unknown` | No supported match |
+
+For [LFO 1 pitch modulation](RESEARCH.md#additional-modulation-amounts), the signed ENV 1 and velocity amounts at `0xA14` and `0xA16` must match their respective coefficients at `0x6E8` and `0x168` after an arithmetic right shift by one. The reader checks all six voices. A matching coefficient cannot establish recall priority or whether the route was active.
+
 ## Unresolved
 
-Six fields carry tentative labels. Revision 8 stores possible ENV 1 and ENV 2 decay holds at `0x110` and `0xF2`. Arp Hold at `0x8EE` and linked sequence at `0x8F9` are possible single-byte settings. The LFO 1 mode flags (`0x8D2–3`) suggest Free, Once and Reset for raw 0, 256 and 1 respectively. In HF modes the corresponding labels are Norm, DDS 1 and DDS 2. These readings and swing (one byte at `0x8EB`) have no assigned panel position. See the [inventory](COVERAGE.md) for the other gaps.
+Revision 8 stores possible ENV 1 and ENV 2 decay holds at `0x110` and `0xF2`. Swing at `0x8EB`, Arp Hold at `0x8EE` and linked sequence at `0x8F9` are possible single-byte settings. LFO 1 Free, Reset, HF routing and earlier mode readings remain tentative. These readings have no assigned panel position. See the [inventory](COVERAGE.md) for the other gaps.
 
-The reader shows nonzero [saved modulation amounts](RESEARCH.md#saved-modulation-amounts) for recognized rows. Active routing, exact physical scales and the meaning of all six internal blocks remain open. Independent control-by-control saves or the vendor format would help distinguish the remaining hypotheses.
+Exact physical scales and the meaning of some per-voice differences remain open.

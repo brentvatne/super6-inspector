@@ -1,9 +1,28 @@
 import {expect, test} from 'bun:test';
 import {catalog} from '../scripts/catalog.ts';
-import {Library, unpack} from './library.ts';
-import {byteDifferences, parsePatch, value} from './patch.ts';
+import {Library, readPatch, unpack} from './library.ts';
+import {byteDifferences, jsonReport, markdownReport, parsePatch, value, WAVE_OFFSET, WAVE_SAMPLES} from './patch.ts';
+import {synthetic} from './synthetic.ts';
 
 const inputs = await catalog();
+test('wave matches cover every sample and stay separate from both selectors',async()=>{
+  const b=synthetic(8);
+  b[0x8c0]=21;
+  const v=new DataView(b.buffer);
+  for (let i=0;i<WAVE_SAMPLES;i++) {
+    const sample=Math.round(32768*Math.sin(Math.PI*(2*i+1)/WAVE_SAMPLES)/Math.cos(Math.PI/WAVE_SAMPLES));
+    v.setInt16(WAVE_OFFSET+i*2,Math.min(32767,sample),true);
+  }
+  const {patch}=await readPatch(b.buffer,'noise.s6');
+  expect(value(patch,'dds1.wave')).toMatchObject({text:'Noise',storedWave:'Sine'});
+  expect(value(patch,'lfo1.wave')).toMatchObject({text:'Triangle',storedWave:'Blank'});
+  expect(markdownReport(patch)).toContain('DDS 1 · Sine');
+  const last=WAVE_OFFSET+WAVE_SAMPLES*2-1;
+  b[last]=b[last]!^1;
+  const changed=await readPatch(b.buffer,'noise.s6');
+  expect(jsonReport(changed.patch).parameters.find(v=>v.id==='dds1.wave')).toMatchObject({value:'Noise',storedWave:null});
+});
+
 test.skipIf(!inputs.length)('built-in files round trip through the browser manifest', async () => {
   const library = new Library();
   const manifest = await Promise.all(inputs.map(async ({read, ...source}) =>
@@ -51,6 +70,7 @@ test.skipIf(!inputs.some(i => i.init) || !inputs.some(i => i.pack === 'Factory')
   expect(sporty.patch.name).toContain('Sporty Bass');
   expect(library.target).toBe(library.init);
   expect(sporty.patch.amounts).toHaveLength(10);
+  expect(value(sporty.patch,'dds1.wave').storedWave).toBe('UDO Factory 8');
   expect(sporty.patch.amounts[0]).toMatchObject({source:'Pedal/CV',destination:'Cross mod',raw:25200});
   library.select(library.init!, true);
   expect(library.shown).toHaveLength(library.entries.length);
