@@ -564,7 +564,8 @@ document.addEventListener('click', e => {
   else if (command==='open'||button.id==='empty-open') $('#files').click();
   else if (button.id==='pack-info') showDialog(`<h2>Why no factory patches?</h2>
     <p>We don’t have permission to redistribute UDO’s factory or add-on packs.</p>
-    <p>Download a pack from UDO, unzip it and choose <strong>Open folder</strong>. Your patches reopen automatically in this browser. No files are uploaded.</p>
+    <p>Download a pack from UDO, unzip it and choose <strong>Open folder</strong>. Your patches reopen automatically in this browser.</p>
+    <p>Files will only be stored in your browser storage. They are never uploaded to the app server.</p>
     <a href="${$<HTMLAnchorElement>('#imports a').href}" target="_blank" rel="noreferrer">UDO downloads ↗</a>`);
   else if (command==='forget') pending=pending.then(forget);
   else if (command==='folder') $('#folders').click();
